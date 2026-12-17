@@ -1,0 +1,3885 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Лесная Доставка — Экспресс-платформер</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    --wood-dark: #2c1b12;
+    --wood-mid: #4a2e1d;
+    --wood-light: #6d452c;
+    --wood-border: #8c5c3c;
+    --cream: #f8ecd8;
+    --gold: #f5b942;
+    --leaf: #6fa843;
+    --accent: #e07a38;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #261812;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: var(--cream);
+    touch-action: none;
+  }
+  #gameCanvas {
+    display: block; width: 100%; height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* HUD */
+  .hud {
+    position: fixed;
+    top: calc(10px + env(safe-area-inset-top));
+    left: calc(12px + env(safe-area-inset-left));
+    right: calc(12px + env(safe-area-inset-right));
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; z-index: 20; gap: 8px;
+  }
+  .hud-group {
+    display: flex; align-items: center; gap: 8px;
+    background: rgba(44, 27, 18, 0.86);
+    border: 2px solid var(--wood-border);
+    border-radius: 14px;
+    padding: 5px 10px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.35);
+    pointer-events: auto;
+    backdrop-filter: blur(4px);
+    font-size: 13px; font-weight: 700;
+  }
+  .hud-btn {
+    background: var(--wood-mid); color: var(--cream);
+    border: 1.5px solid var(--wood-border);
+    border-radius: 10px; padding: 4px 10px;
+    font-size: 13px; font-weight: 700; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .hud-btn:active { transform: scale(0.95); background: var(--wood-light); }
+  .hud-btn.noclip-on {
+    background: rgba(58, 178, 214, 0.36);
+    border-color: #7ce8ff;
+    color: #d9fbff;
+    box-shadow: 0 0 12px rgba(124, 232, 255, 0.45);
+  }
+  #devToast {
+    position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+    background: rgba(28, 17, 11, 0.94); border: 2px solid #7ce8ff;
+    color: #d9fbff; padding: 8px 16px; border-radius: 99px;
+    font-size: 13px; font-weight: 700; z-index: 90; pointer-events: none;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+    white-space: nowrap;
+  }
+  .hud-pill {
+    padding: 3px 9px; border-radius: 99px;
+    background: rgba(111, 168, 67, 0.25);
+    border: 1.5px solid #8ac259; color: #d8f5be;
+    font-size: 12px; font-weight: 700;
+    transition: opacity 0.15s;
+  }
+  .hud-pill.cd { opacity: 0.45; border-color: #7c6252; color: #b8a396; background: rgba(0,0,0,0.25); }
+  .hud-stat { color: #d8c2ab; font-weight: 600; }
+  .hud-stat b { color: var(--gold); }
+
+  /* Touch controls */
+  .controls {
+    position: fixed;
+    bottom: calc(12px + env(safe-area-inset-bottom));
+    left: calc(16px + env(safe-area-inset-left));
+    right: calc(16px + env(safe-area-inset-right));
+    display: flex; justify-content: space-between; align-items: flex-end;
+    pointer-events: none; z-index: 25;
+  }
+  .ctrl-pair { display: flex; gap: 12px; pointer-events: auto; align-items: flex-end; }
+  .touch-btn {
+    width: 60px; height: 60px; border-radius: 18px;
+    background: rgba(58, 36, 23, 0.78);
+    border: 2.5px solid rgba(196, 151, 108, 0.72);
+    color: var(--cream); font-size: 22px; font-weight: 800;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    box-shadow: 0 5px 14px rgba(0,0,0,0.35);
+    touch-action: none;
+  }
+  .touch-btn span { font-size: 10px; letter-spacing: 0.4px; margin-top: 2px; opacity: 0.92; }
+  .touch-btn.active { transform: scale(0.92); background: rgba(118, 74, 44, 0.92); border-color: var(--gold); }
+  .touch-btn.dash-btn {
+    width: 64px; height: 64px;
+    background: rgba(196, 105, 42, 0.84);
+    border-color: #f6c47c;
+  }
+  .touch-btn.jump-btn {
+    width: 72px; height: 72px; border-radius: 22px;
+    background: rgba(92, 146, 52, 0.86);
+    border-color: #c2e897;
+  }
+
+  /* Overlays & Menu */
+  .overlay {
+    position: fixed; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(28, 16, 10, 0.52);
+    backdrop-filter: blur(3px);
+    z-index: 40; padding: 14px;
+  }
+  .hidden { display: none !important; }
+  .panel {
+    width: min(640px, 95vw); max-height: 92vh; overflow-y: auto;
+    background: linear-gradient(180deg, rgba(61, 38, 25, 0.96), rgba(40, 24, 15, 0.97));
+    border: 2.5px solid var(--wood-border);
+    border-radius: 20px; padding: 16px 20px;
+    box-shadow: 0 18px 42px rgba(0,0,0,0.55);
+  }
+  .panel-header {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 10px; margin-bottom: 12px; flex-wrap: wrap;
+  }
+  .title-wrap h1 {
+    margin: 0; font-size: 22px; letter-spacing: 0.5px; color: #ffdfa8;
+    text-shadow: 0 2px 0 #26140b;
+  }
+  .title-wrap p { margin: 2px 0 0; font-size: 12px; color: #cfb399; }
+  .header-actions { display: flex; align-items: center; gap: 7px; }
+  .badge {
+    background: rgba(24, 14, 9, 0.65); border: 1.5px solid var(--wood-border);
+    border-radius: 99px; padding: 4px 11px; font-size: 13px; font-weight: 700;
+    color: var(--gold); display: inline-flex; align-items: center; gap: 5px;
+  }
+  .toggle-btn {
+    background: rgba(24, 14, 9, 0.65); border: 1.5px solid var(--wood-border);
+    border-radius: 99px; padding: 4px 11px; font-size: 12px; font-weight: 700;
+    color: var(--cream); cursor: pointer;
+  }
+  .toggle-btn.off { opacity: 0.5; }
+
+  .menu-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+  }
+  .big-btn {
+    background: linear-gradient(180deg, #74482c, #52311d);
+    border: 2px solid #a67149; border-radius: 14px;
+    padding: 13px 14px; color: var(--cream); text-align: left;
+    cursor: pointer; transition: transform 0.1s;
+    box-shadow: 0 4px 0 #2e1a0f;
+  }
+  .big-btn:active { transform: translateY(2px); box-shadow: 0 2px 0 #2e1a0f; }
+  .big-btn.primary {
+    background: linear-gradient(180deg, #6fa843, #4c7d29);
+    border-color: #a9db78;
+  }
+  .big-btn.warm {
+    background: linear-gradient(180deg, #d47935, #9c4f1c);
+    border-color: #f2b479;
+  }
+  .big-btn .bt { font-size: 15px; font-weight: 800; display: block; }
+  .big-btn .bs { font-size: 11.5px; opacity: 0.88; margin-top: 3px; display: block; }
+
+  .level-list, .skin-list {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; margin-bottom: 12px;
+  }
+  .skin-list { grid-template-columns: repeat(2, 1fr); }
+  .card {
+    background: rgba(29, 17, 11, 0.72); border: 2px solid #754e34;
+    border-radius: 13px; padding: 10px; cursor: pointer;
+    display: flex; flex-direction: column; gap: 4px;
+  }
+  .card.selected { border-color: var(--gold); background: rgba(94, 58, 30, 0.55); }
+  .card.locked { opacity: 0.78; }
+  .card-title { font-size: 13.5px; font-weight: 800; color: #ffe7bd; }
+  .card-sub { font-size: 11.5px; color: #ccb298; }
+  .card-foot { margin-top: 4px; font-size: 11.5px; font-weight: 700; color: var(--gold); }
+
+  .footer-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 8px;
+  }
+  .audio-list {
+    display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px;
+  }
+  .audio-row {
+    background: rgba(29, 17, 11, 0.72); border: 2px solid #754e34;
+    border-radius: 13px; padding: 10px 14px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .audio-row-head {
+    display: flex; align-items: center; gap: 8px; min-width: 145px;
+  }
+  .audio-toggle {
+    background: var(--wood-mid); border: 1.5px solid var(--wood-border);
+    border-radius: 10px; padding: 5px 10px; color: var(--cream);
+    font-size: 13px; font-weight: 700; cursor: pointer; min-width: 112px; text-align: left;
+  }
+  .audio-toggle.off { opacity: 0.48; }
+  .audio-slider-wrap {
+    flex: 1; display: flex; align-items: center; gap: 10px; min-width: 150px;
+  }
+  .audio-slider {
+    flex: 1; -webkit-appearance: none; appearance: none;
+    height: 8px; border-radius: 99px; background: rgba(255,235,205,0.18);
+    outline: none; cursor: pointer; touch-action: pan-x;
+  }
+  .audio-slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--gold); border: 2px solid #3a2012;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4); cursor: pointer;
+  }
+  .audio-slider::-moz-range-thumb {
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--gold); border: 2px solid #3a2012;
+    box-shadow: 0 2px 6px rgba(0,0,0,0.4); cursor: pointer;
+  }
+  .audio-pct {
+    min-width: 38px; text-align: right; font-size: 12.5px; font-weight: 800; color: var(--gold);
+  }
+  .track-row {
+    justify-content: space-between; flex-wrap: nowrap;
+  }
+  .track-info {
+    flex: 1; text-align: center; min-width: 0;
+  }
+  .track-info small {
+    display: block; font-size: 11px; color: #c7ad94; margin-bottom: 2px;
+  }
+  .track-info strong {
+    display: block; font-size: 13.5px; color: #ffe7bd;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .audio-nav {
+    background: var(--wood-mid); border: 1.5px solid var(--wood-border);
+    border-radius: 10px; width: 38px; height: 34px; color: var(--cream);
+    font-size: 14px; font-weight: 800; cursor: pointer;
+    display: inline-flex; align-items: center; justify-content: center;
+  }
+  .audio-nav:active { transform: scale(0.94); background: var(--wood-light); }
+  .audio-nav:disabled { opacity: 0.35; cursor: default; transform: none; }
+  .back-btn {
+    flex: 1; background: rgba(29, 17, 11, 0.78); border: 1.5px solid var(--wood-border);
+    border-radius: 12px; padding: 9px 14px; color: var(--cream); font-weight: 700;
+    font-size: 13px; cursor: pointer;
+  }
+
+  /* Win banner */
+  .win-box { text-align: center; }
+  .win-box h2 { margin: 0 0 6px; font-size: 24px; color: var(--gold); }
+  .win-stats { display: flex; justify-content: center; gap: 14px; margin: 12px 0 16px; flex-wrap: wrap; }
+  .win-stat {
+    background: rgba(24,14,9,0.7); border: 1.5px solid var(--wood-border);
+    border-radius: 12px; padding: 8px 14px; min-width: 110px;
+  }
+  .win-stat small { display: block; font-size: 11px; color: #c7ad94; }
+  .win-stat strong { font-size: 18px; color: #fff1d6; }
+  .win-medal {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: rgba(24, 14, 9, 0.78); border: 2px solid var(--gold);
+    border-radius: 99px; padding: 6px 16px; margin: 6px 0 4px;
+    font-size: 15px; font-weight: 800; color: #ffea9c;
+  }
+  .win-medal.silver { border-color: #cfd8dc; color: #eef5f8; }
+  .win-medal.bronze { border-color: #d48c57; color: #f6cca8; }
+  .win-medal.none { border-color: #754e34; color: #ccb298; }
+  .medal-bar {
+    display: flex; justify-content: space-between; align-items: center;
+    background: rgba(24, 14, 9, 0.65); border: 1.5px solid #754e34;
+    border-radius: 12px; padding: 7px 12px; margin-bottom: 10px;
+    font-size: 12.5px; font-weight: 700; color: #e8d2b8; flex-wrap: wrap; gap: 8px;
+  }
+  .card-medals { font-size: 10.5px; color: #b99e84; margin-top: 2px; }
+
+  /* Portrait rotate lock */
+  #rotateLock {
+    position: fixed; inset: 0; z-index: 100;
+    background: linear-gradient(180deg, #3c2317, #22130c);
+    display: none; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; padding: 28px;
+  }
+  .rotate-icon {
+    font-size: 56px; margin-bottom: 14px;
+    animation: tiltPhone 1.8s ease-in-out infinite;
+  }
+  @keyframes tiltPhone {
+    0%, 100% { transform: rotate(0deg); }
+    40%, 60% { transform: rotate(-90deg); }
+  }
+  #rotateLock h2 { margin: 0 0 8px; font-size: 21px; color: #ffdfa8; }
+  #rotateLock p { margin: 0; font-size: 14px; color: #d3b89e; max-width: 280px; line-height: 1.45; }
+
+  @media (orientation: portrait) {
+    #rotateLock { display: flex; }
+  }
+  @media (max-height: 430px) {
+    .hud {
+      top: calc(6px + env(safe-area-inset-top));
+      left: calc(8px + env(safe-area-inset-left));
+      right: calc(8px + env(safe-area-inset-right));
+    }
+    .hud-group { padding: 4px 8px; font-size: 12px; }
+    .touch-btn { width: 54px; height: 54px; font-size: 20px; }
+    .touch-btn.dash-btn { width: 58px; height: 58px; }
+    .touch-btn.jump-btn { width: 64px; height: 64px; }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hud hidden">
+  <div class="hud-group">
+    <button id="btnMenu" class="hud-btn">🏠 Меню</button>
+    <span id="hudModeLabel">🌲 Спидран 1</span>
+    <span id="hudDash" class="hud-pill">💨 Рывок</span>
+    <span id="hudPkg" class="hud-pill cd">📦 Забрать</span>
+    <button id="btnNoclip" class="hud-btn hidden" title="No-Clip">👻</button>
+  </div>
+  <div class="hud-group">
+    <span id="hudPrimary" class="hud-stat">Время <b>0.00с</b></span>
+    <span id="hudSecondary" class="hud-stat">Рекорд <b>—</b></span>
+    <span id="hudFood" class="hud-stat">🍔 <b>0</b></span>
+    <button id="btnFsHud" class="hud-btn" title="На весь экран (F)">⛶</button>
+    <button id="btnRestart" class="hud-btn" title="Рестарт (R)">↻</button>
+  </div>
+</div>
+
+<!-- Touch Controls -->
+<div id="controls" class="controls hidden">
+  <div id="dpad" class="ctrl-pair">
+    <div id="tLeft" class="touch-btn">◀</div>
+    <div id="tRight" class="touch-btn">▶</div>
+  </div>
+  <div class="ctrl-pair">
+    <div id="tDash" class="touch-btn dash-btn">💨<span>РЫВОК</span></div>
+    <div id="tJump" class="touch-btn jump-btn">🍃<span>ПРЫЖОК</span></div>
+  </div>
+</div>
+
+<!-- Main Menu -->
+<div id="menuOverlay" class="overlay">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="title-wrap">
+        <h1>🦊 ЛЕСНАЯ ДОСТАВКА</h1>
+        <p>Осенняя экспресс-доставка • by ultimaeblan</p>
+      </div>
+      <div class="header-actions">
+        <span class="badge">🍔 <span id="menuOrders">0</span></span>
+        <button id="btnSound" class="toggle-btn">🔊 Звук</button>
+        <button id="btnHaptic" class="toggle-btn">📳 Вибро</button>
+        <button id="btnFsMenu" class="toggle-btn">⛶ Экран</button>
+      </div>
+    </div>
+
+    <!-- Main View -->
+    <div id="viewMain">
+      <div class="menu-grid">
+        <button id="goSpeedrun" class="big-btn primary">
+          <span class="bt">⏱️ СПИДРАН</span>
+          <span class="bs">12 лесных трасс на время до 0.01с</span>
+        </button>
+        <button id="goInfinite" class="big-btn warm">
+          <span class="bt">🌲 БЕСКОНЕЧНЫЙ ЛЕС</span>
+          <span class="bs" id="infBestSub">Рекорд: 0 м • 0 комнат</span>
+        </button>
+        <button id="goSkins" class="big-btn">
+          <span class="bt">🎨 СКИНЫ ЛИСА</span>
+          <span class="bs" id="skinCurrentSub">Осенний лис</span>
+        </button>
+        <button id="goHelp" class="big-btn">
+          <span class="bt">📖 УПРАВЛЕНИЕ</span>
+          <span class="bs">Стрелки/WASD, Пробел, Shift — рывок</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Speedrun Levels -->
+    <div id="viewLevels" class="hidden">
+      <div id="medalBar" class="medal-bar"></div>
+      <div id="levelList" class="level-list"></div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Skins -->
+    <div id="viewSkins" class="hidden">
+      <div id="skinList" class="skin-list"></div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Help -->
+    <div id="viewHelp" class="hidden">
+      <div style="font-size:13px; line-height:1.55; color:#e7d4bf; margin-bottom:12px;">
+        <b>Механики леса:</b><br>
+        • <b>Прыжок от стен:</b> скользи по стене и жми прыжок.<br>
+        • <b>Рывок (Dash):</b> мощный бросок вперёд. Сбрасывается на земле, стенах и грибах.<br>
+        • <b>🍄 Грибы-батуты:</b> подбрасывают высоко вверх и восстанавливают рывок.<br>
+        • <b>💧 Капли росы:</b> висят в воздухе, мгновенно возвращают рывок и слегка подкидывают.<br>
+        • <b>🌬️ Порывы ветра:</b> восходящие потоки листьев — поднимают вверх и дают перелететь ловушки.<br>
+        • <b>🪜 Движущиеся платформы:</b> возят лиса над пропастью и сбрасывают рывок.<br>
+        • <b>🧱 Хрупкие преграды:</b> треснувшие деревянные стены — пробиваются насквозь рывком.<br>
+        • <b>❄️ Ледяной наст:</b> скользкая корка льда — ускоряет бег, но тормозить сложнее.<br>
+        • <b>🌰 Падающие шишки и 🧊 сосульки:</b> дрожат над головой и срываются вниз при приближении.<br>
+        • <b>🪵 Старые брёвна:</b> дрожат и проваливаются через 0.55с после касания.<br>
+        • <b>🌿 Шипы и лозы-пилы:</b> смертельны! Осторожнее со спрятанными шипами из земли.<br>
+        • <b>📦 Доставка и медали:</b> донеси пакет до пункта <b>ultimaeblan</b> как можно быстрее, чтобы забрать 🥉/🥈/🥇 медали.
+      </div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Audio Settings -->
+    <div id="viewAudio" class="hidden">
+      <div class="audio-list">
+        <div class="audio-row">
+          <div class="audio-row-head">
+            <button id="btnMusicToggle" class="audio-toggle">🎵 Музыка</button>
+          </div>
+          <div class="audio-slider-wrap">
+            <input id="rngMusic" class="audio-slider" type="range" min="0" max="100" step="1" value="89" />
+            <span id="lblMusicPct" class="audio-pct">89%</span>
+          </div>
+        </div>
+        <div class="audio-row">
+          <div class="audio-row-head">
+            <button id="btnSfxToggle" class="audio-toggle">🔊 Эффекты</button>
+          </div>
+          <div class="audio-slider-wrap">
+            <input id="rngSfx" class="audio-slider" type="range" min="0" max="100" step="1" value="85" />
+            <span id="lblSfxPct" class="audio-pct">85%</span>
+          </div>
+        </div>
+        <div class="audio-row track-row">
+          <button id="btnTrackPrev" class="audio-nav" title="Предыдущий трек">◀</button>
+          <div class="track-info">
+            <small id="lblTrackCounter">Трек 1 / 1</small>
+            <strong id="lblTrackName">Midnight Console Ritual</strong>
+          </div>
+          <button id="btnTrackNext" class="audio-nav" title="Следующий трек">▶</button>
+        </div>
+      </div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Level Complete Overlay -->
+<div id="winOverlay" class="overlay hidden">
+  <div class="panel win-box">
+    <h2>📦 ЗАКАЗ ДОСТАВЛЕН!</h2>
+    <div id="winSubtitle" style="font-size:13px; color:#d8bfa5;">Уровень пройден</div>
+    <div id="winMedal" class="win-medal">🥇 Золото</div>
+    <div id="winNextMedal" style="font-size:11.5px; color:#cfb399; margin-bottom:4px;"></div>
+    <div class="win-stats">
+      <div class="win-stat"><small>Время</small><strong id="winTime">0.00с</strong></div>
+      <div class="win-stat"><small>Лучшее</small><strong id="winBest">0.00с</strong></div>
+      <div class="win-stat"><small>Собрано</small><strong id="winFood">0</strong></div>
+    </div>
+    <div class="menu-grid">
+      <button id="btnWinNext" class="big-btn primary"><span class="bt">▶ ДАЛЬШЕ</span><span class="bs">Следующая трасса</span></button>
+      <button id="btnWinRetry" class="big-btn warm"><span class="bt">↻ УЛУЧШИТЬ</span><span class="bs">Перепройти на время</span></button>
+    </div>
+    <div class="footer-row" style="margin-top:10px;">
+      <button id="btnWinMenu" class="back-btn">🏠 В главное меню</button>
+    </div>
+  </div>
+</div>
+
+<div id="devToast" class="hidden"></div>
+
+<!-- Landscape Lock -->
+<div id="rotateLock">
+  <div class="rotate-icon">📱</div>
+  <h2>Поверните экран горизонтально</h2>
+  <p>В «Лесной Доставке» удобнее бежать и прыгать в широком горизонтальном режиме. Игра автоматически продолжится после поворота.</p>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // --- Domain Lock & Basic Anti-Copy Deterrence ---
+  const _allowed = ['dmVsb3YuY3RybGZyZWUuaG9zdA==', 'bG9jYWxob3N0', 'MTI3LjAuMC4x'].map(s => atob(s));
+  const _host = (window.location.hostname || '').toLowerCase();
+  if (!_allowed.includes(_host)) {
+    document.body.innerHTML = '<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;background:#261812;color:#ffdfa8;font-family:sans-serif;text-align:center;padding:24px;"><h2>🦊 Лесная Доставка</h2><p style="color:#cfb399;max-width:340px;">Оригинальная версия игры доступна только на официальном домене.</p></div>';
+    return;
+  }
+  window.addEventListener('contextmenu', (e) => e.preventDefault());
+  window.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && (e.code === 'KeyU' || e.code === 'KeyS')) {
+      e.preventDefault();
+    }
+  });
+
+  // --- Telegram WebApp & Orientation ---
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    try { tg.ready(); tg.expand(); } catch (_) {}
+  }
+  try {
+    if (screen.orientation && screen.orientation.lock) {
+      screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch (_) {}
+
+  // --- Asset Cache-Busting Version (bump on updates so browsers fetch fresh sprites/audio) ---
+  const ASSET_V = '7.4';
+  function assetUrl(url) {
+    if (!url) return url;
+    return url + (url.includes('?') ? '&' : '?') + 'v=' + encodeURIComponent(ASSET_V);
+  }
+
+  // --- Persistence (No leaderboards, no ghosts — personal progress only) ---
+  const STORE_KEY = 'forest_delivery_v3';
+  const defaultSave = {
+    orders: 0,
+    sound: true,
+    musicOn: true,
+    sfxOn: true,
+    musicVol: 0.89,
+    sfxVol: 0.85,
+    trackIdx: 0,
+    volV55: true,
+    haptic: true,
+    skin: 'fox',
+    unlockedSkins: ['fox'],
+    bestTimes: {},
+    bestDist: 0,
+    bestRooms: 0
+  };
+  let save = Object.assign({}, defaultSave);
+  try {
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      save = Object.assign({}, defaultSave, parsed);
+      // Migrate legacy single sound toggle & old 36% default volume if untouched
+      if (parsed.musicOn === undefined && parsed.sound === false) save.musicOn = false;
+      if (parsed.sfxOn === undefined && parsed.sound === false) save.sfxOn = false;
+      if (!parsed.volV55) {
+        if (parsed.musicVol === undefined || Math.abs(parsed.musicVol - 0.36) < 0.005) {
+          save.musicVol = 0.89;
+        }
+        save.volV55 = true;
+      }
+    }
+  } catch (_) {}
+  function persist() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(save)); } catch (_) {}
+  }
+
+  const SKINS = [
+    { id: 'fox',   name: 'Осенний лис',   desc: 'Классический рыжий курьер',        cost: 0,  asset: './assets/fox_courier', trail: ['#f39c38','#e06326','#ffd166'] },
+    { id: 'ember', name: 'Огненный дух',  desc: 'Пылающий лис с кожаным рюкзаком',  cost: 15, asset: './assets/fox_ember',   trail: ['#ff6b35','#ffba08','#fff3b0'] },
+    { id: 'snow',  name: 'Снежный песец', desc: 'В красном шарфе и зимней шапке',   cost: 30, asset: './assets/fox_snow',    trail: ['#e2f1ff','#a8d5f7','#ffffff'] },
+    { id: 'moss',  name: 'Лесной мох',    desc: 'Хранитель в плаще с грибами',      cost: 50, asset: './assets/fox_moss',    trail: ['#8ac926','#b5e48c','#52b788'] }
+  ];
+  function getSkin() { return SKINS.find(s => s.id === save.skin) || SKINS[0]; }
+
+  // --- Haptics & Procedural Web Audio ---
+  function haptic(type) {
+    if (!save.haptic) return;
+    try {
+      if (tg && tg.HapticFeedback) {
+        if (type === 'error' || type === 'success' || type === 'warning') {
+          tg.HapticFeedback.notificationOccurred(type);
+        } else {
+          tg.HapticFeedback.impactOccurred(type);
+        }
+      } else if (navigator.vibrate) {
+        navigator.vibrate(type === 'error' ? [35, 30, 35] : type === 'medium' ? 22 : 10);
+      }
+    } catch (_) {}
+  }
+
+  // --- Background Soundtrack Playlist (lazy-loads only the active track) ---
+  const BGM_TRACKS = [
+    { name: 'Midnight Console Ritual', src: './assets/bgm.mp3' }
+    // Чтобы добавить новые треки, закинь .mp3 в assets/ и допиши строки сюда:
+    // { name: 'Осенний дождь', src: './assets/track2.mp3' },
+  ];
+
+  save.trackIdx = ((Number(save.trackIdx) || 0) % BGM_TRACKS.length + BGM_TRACKS.length) % BGM_TRACKS.length;
+
+  const bgm = new Audio();
+  bgm.preload = 'auto';
+  bgm.setAttribute('playsinline', '');
+  bgm.loop = BGM_TRACKS.length <= 1;
+  bgm.src = assetUrl(BGM_TRACKS[save.trackIdx].src);
+  bgm.volume = Math.max(0, Math.min(1, save.musicVol));
+  let bgmUnlocked = false;
+
+  function syncBgm() {
+    const vol = Math.max(0, Math.min(1, save.musicVol));
+    bgm.volume = vol;
+    if (!save.musicOn || vol <= 0.001 || document.hidden) {
+      bgm.pause();
+      return;
+    }
+    if (!bgm.paused) {
+      bgmUnlocked = true;
+      return;
+    }
+    const p = bgm.play();
+    if (p && typeof p.then === 'function') {
+      p.then(() => {
+        bgmUnlocked = true;
+        removeUnlockListeners();
+      }).catch(() => {});
+    } else {
+      bgmUnlocked = true;
+      removeUnlockListeners();
+    }
+  }
+
+  function setTrack(idx, autoPlay = true) {
+    if (!BGM_TRACKS.length) return;
+    save.trackIdx = ((idx % BGM_TRACKS.length) + BGM_TRACKS.length) % BGM_TRACKS.length;
+    persist();
+    bgm.loop = BGM_TRACKS.length <= 1;
+    bgm.src = assetUrl(BGM_TRACKS[save.trackIdx].src);
+    bgm.currentTime = 0;
+    if (typeof syncTrackUI === 'function') syncTrackUI();
+    if (autoPlay) syncBgm();
+  }
+
+  bgm.addEventListener('ended', () => {
+    if (BGM_TRACKS.length > 1) {
+      setTrack(save.trackIdx + 1, true);
+    }
+  });
+
+  function unlockAudio() {
+    if (bgmUnlocked && !bgm.paused) return;
+    syncBgm();
+  }
+
+  const UNLOCK_EVENTS = ['click', 'touchend', 'pointerdown', 'keydown'];
+  function removeUnlockListeners() {
+    UNLOCK_EVENTS.forEach(ev => window.removeEventListener(ev, unlockAudio, true));
+  }
+  UNLOCK_EVENTS.forEach(ev => window.addEventListener(ev, unlockAudio, { capture: true, passive: true }));
+  // Attempt immediate autoplay (works on desktop / some Telegram clients)
+  syncBgm();
+
+  let audioCtx = null;
+  function playSfx(kind) {
+    const vol = Math.max(0, Math.min(1, save.sfxVol));
+    if (!save.sfxOn || vol <= 0.001) return;
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      if (kind === 'jump') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(280, now);
+        osc.frequency.exponentialRampToValueAtTime(560, now + 0.09);
+        gain.gain.setValueAtTime(0.12 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+        osc.start(now); osc.stop(now + 0.11);
+      } else if (kind === 'dash') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(420, now);
+        osc.frequency.exponentialRampToValueAtTime(140, now + 0.12);
+        gain.gain.setValueAtTime(0.10 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+        osc.start(now); osc.stop(now + 0.13);
+      } else if (kind === 'bounce') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(760, now + 0.16);
+        gain.gain.setValueAtTime(0.15 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+        osc.start(now); osc.stop(now + 0.18);
+      } else if (kind === 'collect') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587, now);
+        osc.frequency.setValueAtTime(880, now + 0.055);
+        gain.gain.setValueAtTime(0.12 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now); osc.stop(now + 0.16);
+      } else if (kind === 'dew') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(660, now);
+        osc.frequency.exponentialRampToValueAtTime(1180, now + 0.11);
+        gain.gain.setValueAtTime(0.12 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+        osc.start(now); osc.stop(now + 0.14);
+      } else if (kind === 'break') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(175, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + 0.14);
+        gain.gain.setValueAtTime(0.14 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+        osc.start(now); osc.stop(now + 0.16);
+      } else if (kind === 'drop') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(150, now + 0.10);
+        gain.gain.setValueAtTime(0.13 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+        osc.start(now); osc.stop(now + 0.12);
+      } else if (kind === 'die') {
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(190, now);
+        osc.frequency.exponentialRampToValueAtTime(65, now + 0.18);
+        gain.gain.setValueAtTime(0.11 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+        osc.start(now); osc.stop(now + 0.2);
+      } else if (kind === 'win') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(523, now);
+        osc.frequency.setValueAtTime(659, now + 0.09);
+        osc.frequency.setValueAtTime(784, now + 0.18);
+        osc.frequency.setValueAtTime(1046, now + 0.27);
+        gain.gain.setValueAtTime(0.14 * vol, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.start(now); osc.stop(now + 0.48);
+      }
+    } catch (_) {}
+  }
+
+  // --- Sprite Loader (auto-loads ./assets/*.png, skips flood-fill if already transparent) ---
+  const sprites = {
+    fox: null,      // array of 6 offscreen canvases (idle, run1, run2, jump, fall, dash)
+    foxSkins: {},   // custom generated sprite sheets per skin id (falls back to tinted base only if file missing)
+    props: null,    // { mushroom, dew, saw, spikes, log, sign }
+    food: null,     // array of 6 offscreen canvases
+    tiles: null,    // { grass: [3], dirt: [3], decor: [4] }
+    bag: null       // delivery package sprite
+  };
+
+  // Pre-rendered soft warm glow for food collectibles (avoids per-frame createRadialGradient)
+  const foodGlowCanvas = document.createElement('canvas');
+  foodGlowCanvas.width = 36;
+  foodGlowCanvas.height = 36;
+  (() => {
+    const g = foodGlowCanvas.getContext('2d');
+    const gr = g.createRadialGradient(18, 18, 2, 18, 18, 18);
+    gr.addColorStop(0, 'rgba(255, 224, 130, 0.55)');
+    gr.addColorStop(1, 'rgba(255, 224, 130, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 36, 36);
+  })();
+
+  // Pre-rendered cool cyan-mint glow for dewdrop dash crystals
+  const dewGlowCanvas = document.createElement('canvas');
+  dewGlowCanvas.width = 40;
+  dewGlowCanvas.height = 40;
+  (() => {
+    const g = dewGlowCanvas.getContext('2d');
+    const gr = g.createRadialGradient(20, 20, 2, 20, 20, 20);
+    gr.addColorStop(0, 'rgba(130, 235, 255, 0.65)');
+    gr.addColorStop(1, 'rgba(130, 235, 255, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 40, 40);
+  })();
+
+  function rgbToHsl(r, g, b) {
+    r /= 255; g /= 255; b /= 255;
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    let h = 0, s = 0;
+    const l = (max + min) / 2;
+    if (max !== min) {
+      const d = max - min;
+      s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+      if (max === r) h = (g - b) / d + (g < b ? 6 : 0);
+      else if (max === g) h = (b - r) / d + 2;
+      else h = (r - g) / d + 4;
+      h /= 6;
+    }
+    return [h, s, l];
+  }
+
+  function hslToRgb(h, s, l) {
+    if (s === 0) { const v = Math.round(l * 255); return [v, v, v]; }
+    const q = l < 0.5 ? l * (1 + s) : l + s - l * s;
+    const p = 2 * l - q;
+    const hue2rgb = (t) => {
+      if (t < 0) t += 1;
+      if (t > 1) t -= 1;
+      if (t < 1/6) return p + (q - p) * 6 * t;
+      if (t < 1/2) return q;
+      if (t < 2/3) return p + (q - p) * (2/3 - t) * 6;
+      return p;
+    };
+    return [
+      Math.round(hue2rgb(h + 1/3) * 255),
+      Math.round(hue2rgb(h) * 255),
+      Math.round(hue2rgb(h - 1/3) * 255)
+    ];
+  }
+
+  function tintFoxFrame(srcCanvas, skinId) {
+    if (skinId === 'fox') return srcCanvas;
+    const out = document.createElement('canvas');
+    out.width = srcCanvas.width;
+    out.height = srcCanvas.height;
+    const g = out.getContext('2d', { willReadFrequently: true });
+    g.drawImage(srcCanvas, 0, 0);
+    try {
+      const id = g.getImageData(0, 0, out.width, out.height);
+      const d = id.data;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i + 3] < 10) continue;
+        let [h, s, l] = rgbToHsl(d[i], d[i + 1], d[i + 2]);
+        if (skinId === 'ember') {
+          h = (h - 18 / 360 + 1) % 1;
+          s = Math.min(1, s * 1.45);
+          l = Math.min(1, l * 1.08);
+        } else if (skinId === 'snow') {
+          s = s * 0.28;
+          l = Math.min(1, l * 1.22);
+        } else if (skinId === 'moss') {
+          h = (h + 78 / 360) % 1;
+          s = Math.min(1, s * 1.05);
+        }
+        const [r, gr, b] = hslToRgb(h, s, l);
+        d[i] = r; d[i + 1] = gr; d[i + 2] = b;
+      }
+      g.putImageData(id, 0, 0);
+    } catch (_) {}
+    return out;
+  }
+
+  function getFoxFrames(skinId) {
+    if (!sprites.fox) return null;
+    if (skinId === 'fox') return sprites.fox;
+    if (!sprites.foxSkins[skinId]) {
+      sprites.foxSkins[skinId] = sprites.fox.map(fr => tintFoxFrame(fr, skinId));
+    }
+    return sprites.foxSkins[skinId];
+  }
+
+  function cleanImageToCanvas(img, stripCornerMark = false) {
+    const c = document.createElement('canvas');
+    c.width = img.naturalWidth || img.width;
+    c.height = img.naturalHeight || img.height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(img, 0, 0);
+    try {
+      const id = g.getImageData(0, 0, c.width, c.height);
+      const d = id.data;
+      // Already transparent PNG -> return immediately
+      if (d[3] < 15) return c;
+      const w = c.width, h = c.height;
+      // Clear tiny bottom-right corner mark on generated JPEGs before background removal
+      if (stripCornerMark) {
+        const mw = Math.round(w * 0.085), mh = Math.round(h * 0.085);
+        for (let y = h - mh; y < h; y++) {
+          for (let x = w - mw; x < w; x++) {
+            const p = (y * w + x) * 4;
+            d[p + 3] = 0;
+          }
+        }
+      }
+      const br = d[0], bg = d[1], bb = d[2];
+      const isWhiteBg = br > 225 && bg > 225 && bb > 225;
+      const tol = isWhiteBg ? 46 : 32;
+      const vis = new Uint8Array(w * h);
+      const stack = [0, w - 1, (h - 1) * w, h * w - 1, Math.floor(w / 2), (h - 1) * w + Math.floor(w / 2)];
+      while (stack.length) {
+        const idx = stack.pop();
+        if (vis[idx]) continue;
+        const p = idx * 4;
+        if (d[p + 3] === 0 || (Math.abs(d[p] - br) <= tol && Math.abs(d[p+1] - bg) <= tol && Math.abs(d[p+2] - bb) <= tol)) {
+          vis[idx] = 1;
+          d[p + 3] = 0;
+          const x = idx % w, y = (idx / w) | 0;
+          if (x > 0) stack.push(idx - 1);
+          if (x < w - 1) stack.push(idx + 1);
+          if (y > 0) stack.push(idx - w);
+          if (y < h - 1) stack.push(idx + w);
+        }
+      }
+      g.putImageData(id, 0, 0);
+    } catch (_) {}
+    return c;
+  }
+
+  function cropTrimmed(srcCanvas, sx, sy, sw, sh) {
+    const tmp = document.createElement('canvas');
+    tmp.width = Math.max(1, Math.round(sw));
+    tmp.height = Math.max(1, Math.round(sh));
+    const tg2 = tmp.getContext('2d', { willReadFrequently: true });
+    tg2.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, tmp.width, tmp.height);
+    try {
+      const d = tg2.getImageData(0, 0, tmp.width, tmp.height).data;
+      let minX = tmp.width, minY = tmp.height, maxX = -1, maxY = -1;
+      for (let y = 0; y < tmp.height; y++) {
+        for (let x = 0; x < tmp.width; x++) {
+          if (d[(y * tmp.width + x) * 4 + 3] > 20) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+          }
+        }
+      }
+      if (maxX >= minX && maxY >= minY) {
+        const out = document.createElement('canvas');
+        out.width = maxX - minX + 1;
+        out.height = maxY - minY + 1;
+        out.getContext('2d').drawImage(tmp, minX, minY, out.width, out.height, 0, 0, out.width, out.height);
+        return out;
+      }
+    } catch (_) {}
+    return tmp;
+  }
+
+  function sliceGrid3x2(canvas) {
+    const w = canvas.width, h = canvas.height;
+    let d = null;
+    try {
+      d = canvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    } catch (_) {}
+
+    if (!d) {
+      const cw = w / 3, ch = h / 2;
+      const out = [];
+      for (let r = 0; r < 2; r++) {
+        for (let c = 0; c < 3; c++) out.push(cropTrimmed(canvas, c * cw, r * ch, cw, ch));
+      }
+      return out;
+    }
+
+    // Find clean horizontal split near h/2 (avoids cutting sprites that slightly cross rigid grid lines)
+    const midY = Math.round(h / 2);
+    const yLo = Math.max(1, Math.round(h * 0.35));
+    const yHi = Math.min(h - 1, Math.round(h * 0.65));
+    let splitY = midY, bestYScore = Infinity;
+    for (let y = yLo; y < yHi; y++) {
+      let cnt = 0;
+      const rowOff = y * w * 4;
+      for (let x = 0; x < w; x++) {
+        if (d[rowOff + x * 4 + 3] > 20) cnt++;
+      }
+      const score = cnt * 10000 + Math.abs(y - midY);
+      if (score < bestYScore) { bestYScore = score; splitY = y; }
+    }
+
+    const rowBounds = [[0, splitY], [splitY, h]];
+    const out = [];
+    for (let r = 0; r < 2; r++) {
+      const [y0, y1] = rowBounds[r];
+      const splits = [0];
+      for (const frac of [1/3, 2/3]) {
+        const target = Math.round(w * frac);
+        const xLo = Math.max(1, Math.round(w * (frac - 0.16)));
+        const xHi = Math.min(w - 1, Math.round(w * (frac + 0.16)));
+        let bestX = target, bestXScore = Infinity;
+        for (let x = xLo; x < xHi; x++) {
+          let cnt = 0;
+          for (let y = y0; y < y1; y++) {
+            if (d[(y * w + x) * 4 + 3] > 20) cnt++;
+          }
+          const score = cnt * 10000 + Math.abs(x - target);
+          if (score < bestXScore) { bestXScore = score; bestX = x; }
+        }
+        splits.push(bestX);
+      }
+      splits.push(w);
+
+      for (let c = 0; c < 3; c++) {
+        out.push(cropTrimmed(canvas, splits[c], y0, splits[c + 1] - splits[c], y1 - y0));
+      }
+    }
+    return out;
+  }
+
+  function cropExact(canvas, rx, ry, rw, rh) {
+    const sx = Math.round(rx * canvas.width);
+    const sy = Math.round(ry * canvas.height);
+    const sw = Math.max(1, Math.round(rw * canvas.width));
+    const sh = Math.max(1, Math.round(rh * canvas.height));
+    const out = document.createElement('canvas');
+    out.width = sw; out.height = sh;
+    out.getContext('2d').drawImage(canvas, sx, sy, sw, sh, 0, 0, sw, sh);
+    return out;
+  }
+
+  function loadImage(url, cb, stripCornerMark = false) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => cb(cleanImageToCanvas(img, stripCornerMark));
+    img.onerror = () => {};
+    img.src = assetUrl(url);
+  }
+
+  function loadImageAnyExt(basePath, cb, stripCornerMark = true) {
+    const exts = ['.png', '.jpg', '.jpeg'];
+    let i = 0;
+    function next() {
+      if (i >= exts.length) return;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => cb(cleanImageToCanvas(img, stripCornerMark));
+      img.onerror = () => { i++; next(); };
+      img.src = assetUrl(basePath + exts[i]);
+    }
+    next();
+  }
+
+  loadImage('./assets/fox_courier.png', (c) => {
+    sprites.fox = sliceGrid3x2(c);
+  });
+  // Load generated custom skin sprite sheets (clean transparent PNGs included in assets/)
+  SKINS.forEach(sk => {
+    if (sk.id === 'fox') return;
+    loadImage(sk.asset + '.png', (c) => {
+      sprites.foxSkins[sk.id] = sliceGrid3x2(c);
+    });
+  });
+  // Load generated delivery parcel sprite
+  loadImage('./assets/delivery_bag.png', (c) => {
+    sprites.bag = cropTrimmed(c, 0, 0, c.width, c.height);
+  });
+  loadImage('./assets/props_traps.png', (c) => {
+    const items = sliceGrid3x2(c);
+    sprites.props = {
+      mushroom: items[0],
+      dew: items[1],
+      saw: items[2],
+      spikes: items[3],
+      log: items[4],
+      sign: items[5]
+    };
+  });
+  loadImage('./assets/food_treats.png', (c) => {
+    sprites.food = sliceGrid3x2(c);
+  });
+  loadImage('./assets/tiles_decor.png', (c) => {
+    // Pixel-exact seamless inner crops from the 1200x896 clean terrain sheet
+    sprites.tiles = {
+      grass: [
+        cropExact(c, 160/1200, 64/896, 84/1200, 102/896),
+        cropExact(c, 268/1200, 64/896, 84/1200, 102/896),
+        cropExact(c, 376/1200, 64/896, 84/1200, 102/896)
+      ],
+      dirt: [
+        cropExact(c, 160/1200, 198/896, 84/1200, 88/896),
+        cropExact(c, 268/1200, 198/896, 84/1200, 88/896),
+        cropExact(c, 376/1200, 198/896, 84/1200, 88/896)
+      ],
+      decor: [
+        cropTrimmed(c, (660/1200)*c.width, (630/896)*c.height, (120/1200)*c.width, (90/896)*c.height),   // leafy bush
+        cropTrimmed(c, (430/1200)*c.width, (560/896)*c.height, (115/1200)*c.width, (95/896)*c.height),   // orange autumn grass
+        cropTrimmed(c, (215/1200)*c.width, (765/896)*c.height, (85/1200)*c.width,  (75/896)*c.height),   // small red forest mushrooms
+        cropTrimmed(c, (790/1200)*c.width, (730/896)*c.height, (130/1200)*c.width, (115/896)*c.height)   // cozy stump
+      ]
+    };
+  });
+
+  // --- Level Definitions (Tile Size = 36) ---
+  const T = 36;
+  const CAMERA_ZOOM = 1.4;       // Permanently locked at 1.4x
+  const LOOK_AHEAD_PX = 95;      // Smooth forward camera lead
+  const SPRITE_BOOST = 1.15;     // Crisp legible sprites
+
+  // Legend:
+  // '#' solid ground, 'M' mushroom bouncer, 'S' static spikes, 'A' ambush pop-up spikes,
+  // 'L' crumbling mossy log, 'F' food collectible, 'W' saw patrol center (horizontal),
+  // 'V' saw patrol center (vertical), 'D' dewdrop dash crystal, 'U' wind updraft vent,
+  // 'H' horizontal moving platform, 'I' vertical moving platform, 'B' dash-breakable wall,
+  // 'C' icy slippery ground, 'K' falling pine cone / icicle hazard, 'P' player spawn, 'E' finish signpost
+  const SPEEDRUN_LEVELS = [
+    {
+      id: 'lvl1',
+      medals: { gold: 11.5, silver: 15.5, bronze: 22.0 },
+      name: '1. Осенняя тропа',
+      desc: 'Разогрев: грибы, брёвна и первые заказы',
+      rows: [
+        '......................................................................',
+        '......................................................................',
+        '......................................................................',
+        '......................................................................',
+        '....................F........................F........................',
+        '...................###................F.....###..........F............',
+        '.............F..............F.......#####...............###.....F.....',
+        '............###............###.....................................E..',
+        '.......F..........M...S.......................M...S.S.........L.L.####',
+        '..P...###..S.....###.###........#######......###.#####.......#########',
+        '############.....###.###.....................###.#####.......#########',
+        '############.....###.###.....................###.#####.......#########'
+      ]
+    },
+    {
+      id: 'lvl2',
+      medals: { gold: 13.0, silver: 17.5, bronze: 25.0 },
+      name: '2. Колючий овраг',
+      desc: 'Рывки над пропастью, пилы-лозы и засады',
+      rows: [
+        '............................................................................',
+        '............................................................................',
+        '............................................F...............................',
+        '...........................................###...............F..............',
+        '......................F...........W.........................###.............',
+        '.....................###....................M......F........................',
+        '.............F..................L.L.L......###....###...........W...........',
+        '.......F....###....M.....S.............................................F..E.',
+        '......###.........###...###...........A.........S.S......M....L.L.L...######',
+        '..P..........A...................#########.....#####....###...........######',
+        '########...#####.................#########.....#####....###...........######',
+        '########...#####.................#########.....#####....###...........######'
+      ]
+    },
+    {
+      id: 'lvl3',
+      medals: { gold: 14.5, silver: 19.5, bronze: 27.5 },
+      name: '3. Чаща экспресс',
+      desc: 'Стенки, двойные грибы и быстрый финиш',
+      rows: [
+        '..................................................................................',
+        '..................................................................................',
+        '..........................................F.......................................',
+        '.........................F...............###................F.....................',
+        '........................###.....#..........................###....................',
+        '.............F..................#.....W..........M...................W............',
+        '............###.....M...........#...............###.......L.L.L................... ',
+        '...................###...S..#...#....L.L.L...................................F..E.',
+        '.......F.....A..........###.#...#...............A.....S.S........M....S.....######',
+        '..P...###..#####............#........#####....#####..#####......###..###....######',
+        '########...#####............#........#####....#####..#####......###..###....######',
+        '########...#####............#........#####....#####..#####......###..###....######'
+      ].map(r => r.trimEnd())
+    },
+    {
+      id: 'lvl4',
+      medals: { gold: 13.5, silver: 18.0, bronze: 25.5 },
+      name: '4. Грибной каньон',
+      desc: 'Прыжки по грибам и вертикальные пилы-лозы',
+      rows: [
+        '............................................................................',
+        '......................K.......................K.............................',
+        '....................................F.......................................',
+        '...................................###.................F....................',
+        '.................F...........V........................###...................',
+        '................###....................F..........V............F............',
+        '..........F...........................###.....................###...........',
+        '.........###..........M..............................................F..E...',
+        '.....M.......S.......###...L.L.L.............M....S....M....L.L.L..#########',
+        '..P.###.....###.............................###..###..###..........#########',
+        '#######.....###.............................###..###..###..........#########',
+        '#######.....###.............................###..###..###..........#########'
+      ]
+    },
+    {
+      id: 'lvl5',
+      medals: { gold: 14.0, silver: 19.0, bronze: 26.5 },
+      name: '5. Мост из брёвен',
+      desc: 'Безостановочный бег по хрупким брёвнам и засады',
+      rows: [
+        '................................................................................',
+        '............................K.........................K.........................',
+        '...............................................F................................',
+        '..............................................###...............................',
+        '......................F..............W.........................F................',
+        '.....................###......................................###...............',
+        '.........F....................................M.........................W.......',
+        '........###...................L.L.L..........###....L.L.L.................F..E..',
+        '..............L.L.L.....A.M............S.S........................A...S..#######',
+        '..P.........#########..#####.........#######....................#####.###.######',
+        '#######.....#########..#####.........#######....................#####.###.######',
+        '#######.....#########..#####.........#######....................#####.###.######'
+      ]
+    },
+    {
+      id: 'lvl6',
+      medals: { gold: 16.0, silver: 21.5, bronze: 30.0 },
+      name: '6. Вершина лиса',
+      desc: 'Финальный тест: стенки, пилы и рывки на грани',
+      rows: [
+        '....................................................................................',
+        '..................K.............................K.................K.................',
+        '..........................................F.........................................',
+        '.........................F...............###....................F...................',
+        '........................###.....#..................V...........###..................',
+        '.............F..................#.....W....................................V........',
+        '............###.....M...........#..............M.....L.L.L..........................',
+        '...................###...S..#...#....L.L.L....###...............................E...',
+        '.......A........M.......###.#...#.........................A.....S.S...M...L.L.######',
+        '..P..#####.....###..........#........#####..............#####..#####.###......######',
+        '##########.....###..........#........#####..............#####..#####.###......######',
+        '##########.....###..........#........#####..............#####..#####.###......######'
+      ]
+    },
+    {
+      id: 'lvl7',
+      medals: { gold: 14.5, silver: 19.5, bronze: 27.5 },
+      name: '7. Росистый обрыв',
+      desc: 'Капли росы в воздухе: цепочки рывков над пропастью',
+      rows: [
+        '................................................................................',
+        '................................................................................',
+        '...........................................F....................................',
+        '..........................................###...................................',
+        '.....................F.....................................F....................',
+        '....................###.............D.....................###...................',
+        '..........F....................D.........D..........................D...........',
+        '.........###.......D..............................M.......................F..E..',
+        '.....M.....................S.....................###....D.....D....L.L..########',
+        '..P.###.......###.........###..........#####...........###.........###..########',
+        '#######.......###.........###..........#####...........###.........###..########',
+        '#######.......###.........###..........#####...........###.........###..########'
+      ]
+    },
+    {
+      id: 'lvl8',
+      medals: { gold: 16.0, silver: 22.0, bronze: 31.0 },
+      name: '8. Осенний вихрь',
+      desc: 'Восходящие потоки ветра и движущиеся платформы',
+      rows: [
+        '....................................................................................',
+        '..........................K.........................K...............................',
+        '......................................................F.............................',
+        '..................F..................................###............................',
+        '.................###...........W.......................................F............',
+        '........................................F.................V...........###...........',
+        '..........F............................###..........................................',
+        '.........###................H.......................H.................I.......F..E..',
+        '.................U................S..........U..................U........L.L.#######',
+        '..P.....####....###..............###........###........###.....###...........#######',
+        '#######.####....###..............###........###........###.....###...........#######',
+        '#######.####....###..............###........###........###.....###...........#######'
+      ]
+    },
+    {
+      id: 'lvl9',
+      medals: { gold: 18.5, silver: 25.0, bronze: 35.0 },
+      name: '9. Лесной марафон',
+      desc: 'Все механики леса в одном гранд-финале',
+      rows: [
+        '............................................................................................',
+        '....................K.......................K.........................K.....................',
+        '...............................................F............................................',
+        '............................F.................###............................F..............',
+        '...........................###.....#..........................V.............###.............',
+        '.............F.....................#.....W..................................................',
+        '............###......D.............#...............D.......H.............D............W.....',
+        '............................S..#...#....L.L.L.......................M.................F..E..',
+        '.......A.........U.........###.#...#.....................U....S....###....D....L.L...#######',
+        '..P..#####......###............#........#####...........###..###.....................#######',
+        '##########......###............#........#####...........###..###.....................#######',
+        '##########......###............#........#####...........###..###.....................#######'
+      ]
+    },
+    {
+      id: 'lvl10',
+      medals: { gold: 15.5, silver: 21.0, bronze: 29.5 },
+      name: '10. Хрупкий бурелом',
+      desc: 'Пробивай рывком сухие преграды и ищи срезки',
+      rows: [
+        '....................................................................................',
+        '........................K.........................K.................................',
+        '.............................................F......................................',
+        '............................................###.....................................',
+        '.....................F...........................................F..................',
+        '....................###............B............................###.................',
+        '...........F.......................B.......D...........B............................',
+        '..........###.......B..............B...................B....................F..E....',
+        '......M.............B......S.......###.....M.....S.....B....D....L.L.L....##########',
+        '..P..###......###########.###.............###...###..#####................##########',
+        '########......###########.###.............###...###..#####................##########',
+        '########......###########.###.............###...###..#####................##########'
+      ]
+    },
+    {
+      id: 'lvl11',
+      medals: { gold: 14.5, silver: 19.5, bronze: 27.5 },
+      name: '11. Первый заморозок',
+      desc: 'Скользкий ледяной наст: лови разгон и тормози вовремя',
+      rows: [
+        '....................................................................................',
+        '................K...................K.....................K.........................',
+        '...................................................F................................',
+        '..................................................###...............................',
+        '.......................F.................W.........................F................',
+        '......................###.........................................###...............',
+        '...........F.............................................V..........................',
+        '..........CCC....................M...........................................F..E...',
+        '..................S.............CCC........A...........M....S.....U.......##########',
+        '..P.....CCCCCCCCCCCCC......CCCCCCCCCCC..CCCCCCC.......CCC..CCC...###......##########',
+        '#######.#############......###########..#######.......###..###...###......##########',
+        '#######.#############......###########..#######.......###..###...###......##########'
+      ]
+    },
+    {
+      id: 'lvl12',
+      medals: { gold: 18.0, silver: 24.5, bronze: 34.0 },
+      name: '12. Ледяной прорыв',
+      desc: 'Лёд, хрупкие стены, роса и вихри в финальном забеге',
+      rows: [
+        '............................................................................................',
+        '..............K...................K.....................K.................K.................',
+        '................................................F...........................................',
+        '...........................F...................###............................F.............',
+        '..........................###................................................###............',
+        '.............F........................W....................B................................',
+        '............CCC......D.....................................B.......H..............D.........',
+        '.....................B........S...........M................B...........B..................E.',
+        '.......A.............B.......CCC.........CCC....D....U.....CCC....S....B.....L.L.L...#######',
+        '..P..CCCCCCCCCCCC..CCCCC...........CCCCCCCCCC.......###........CCCCC..CCC............#######',
+        '#####.###########..#####...........##########.......###........#####..###............#######',
+        '#####.###########..#####...........##########.......###........#####..###............#######'
+      ]
+    }
+  ];
+
+  // 8 balanced, tested rooms for Infinite Forest (16 tiles wide x 12 tall)
+  const INFINITE_ROOMS = [
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '......###.......',
+      '................',
+      '....M.....S.....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '................',
+      '......L.L.L.....',
+      '..F.............',
+      '####.......#####',
+      '####.......#####',
+      '####.......#####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '.......###......',
+      '....W...........',
+      '................',
+      '..........A.....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '..........F.....',
+      '.........###....',
+      '....F...........',
+      '...###..........',
+      '.......M....S...',
+      '#####.###..#####',
+      '#####.###..#####',
+      '#####.###..#####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '......###.......',
+      '................',
+      '............W...',
+      '...A.....S......',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '...........F....',
+      '....M.....###...',
+      '...###..........',
+      '.......L.L......',
+      '................',
+      '######.....#####',
+      '######.....#####',
+      '######.....#####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '......###.......',
+      '...#.......#....',
+      '...#...M...#....',
+      '...#..###..#....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.........F......',
+      '........###.....',
+      '....L.L.........',
+      '............M...',
+      '..S........###..',
+      '#####.......####',
+      '#####.......####',
+      '#####.......####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '.......###......',
+      '...........V....',
+      '................',
+      '................',
+      '....M...........',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '................',
+      '................',
+      '....L.....L.....',
+      '.......M........',
+      '####..###...####',
+      '####..###...####',
+      '####..###...####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '......###.......',
+      '................',
+      '....#.....#.....',
+      '....#..M..#.....',
+      '....#.###.#.....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '.....#####......',
+      '................',
+      '................',
+      '....A.....S.....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '..........F.....',
+      '....W....###....',
+      '...........V....',
+      '................',
+      '................',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '.......###......',
+      '................',
+      '................',
+      '....M...........',
+      '#####......#####',
+      '#####......#####',
+      '#####......#####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '................',
+      '.....D...D......',
+      '................',
+      '................',
+      '####........####',
+      '####........####',
+      '####........####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '.......###......',
+      '................',
+      '................',
+      '................',
+      '....U..S.S......',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '................',
+      '................',
+      '.......H........',
+      '................',
+      '####........####',
+      '####........####',
+      '####........####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '..........F.....',
+      '.........###....',
+      '......D.........',
+      '................',
+      '................',
+      '...M......S.....',
+      '#####...########',
+      '#####...########',
+      '#####...########'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '.........F......',
+      '........###.....',
+      '...........V....',
+      '................',
+      '................',
+      '....U...........',
+      '######.....#####',
+      '######.....#####',
+      '######.....#####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '.......F........',
+      '.......D........',
+      '................',
+      '.......H........',
+      '................',
+      '####........####',
+      '####........####',
+      '####........####'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '.......###......',
+      '................',
+      '.......B........',
+      '....D..B...S....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '........F.......',
+      '.......CCC......',
+      '................',
+      '................',
+      '.......S........',
+      '####CCCCCCCC####',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '................',
+      '...........F....',
+      '..........###...',
+      '................',
+      '..........B.....',
+      '....A.....B.....',
+      '####CCCCCCCC####',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '................',
+      '................',
+      '..........F.....',
+      '........B###....',
+      '........B.......',
+      '................',
+      '................',
+      '....M.....S.....',
+      '####CCCCCCCC####',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '.....K....K.....',
+      '................',
+      '................',
+      '........F.......',
+      '.......###......',
+      '................',
+      '................',
+      '....M.....S.....',
+      '################',
+      '################',
+      '################'
+    ],
+    [
+      '................',
+      '....K......K....',
+      '................',
+      '................',
+      '.......F........',
+      '......CCC.......',
+      '................',
+      '................',
+      '.......S........',
+      '####CCCCCCCC####',
+      '################',
+      '################'
+    ]
+  ];
+
+  // --- Game State ---
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let viewW = window.innerWidth, viewH = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resize() {
+    viewW = window.innerWidth;
+    viewH = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(viewW * dpr);
+    canvas.height = Math.floor(viewH * dpr);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const keys = { left: false, right: false, down: false, jump: false, jumpJust: false, dashJust: false, dashHold: false, boost: false };
+  function resetKeys() {
+    keys.left = false;
+    keys.right = false;
+    keys.down = false;
+    keys.jump = false;
+    keys.jumpJust = false;
+    keys.dashJust = false;
+    keys.dashHold = false;
+    keys.boost = false;
+    document.querySelectorAll('.touch-btn.active').forEach(el => el.classList.remove('active'));
+  }
+
+  const state = {
+    screen: 'menu', // 'menu' | 'playing' | 'win'
+    mode: 'speedrun', // 'speedrun' | 'infinite'
+    levelIndex: 0,
+    paused: false,
+    devUnlocked: false,
+    noclip: false,
+    usedNoclip: false,
+    time: 0,
+    runTime: 0,
+    runFood: 0,
+    startX: 0,
+    roomsPassed: 0,
+    maxDist: 0,
+    shake: 0,
+
+    // World
+    grid: [],
+    cols: 0,
+    rows: 12,
+    mushrooms: [],
+    spikes: [],
+    ambush: [],
+    logs: [],
+    saws: [],
+    dews: [],
+    winds: [],
+    movers: [],
+    breakables: [],
+    falling: [],
+    signs: [],
+    foods: [],
+    decor: [],
+    finish: null,
+    pickup: null,
+    hasPackage: false,
+    delivering: null,
+    spawn: { x: 80, y: 260 },
+
+    // Camera
+    camX: 0,
+    camY: 0,
+    lookAhead: 0,
+
+    // Particles & Leaves
+    particles: [],
+    leaves: [],
+    pollen: []
+  };
+
+  // Ambient leaves & pollen
+  for (let i = 0; i < 24; i++) {
+    state.leaves.push({
+      x: Math.random() * 1400, y: Math.random() * 700,
+      vx: -18 - Math.random() * 24, vy: 18 + Math.random() * 22,
+      size: 4 + Math.random() * 4, rot: Math.random() * 6.28,
+      vrot: (Math.random() - 0.5) * 3,
+      color: ['#d96528','#e69532','#c44527','#8ca83e'][i % 4]
+    });
+  }
+  for (let i = 0; i < 30; i++) {
+    state.pollen.push({
+      x: Math.random() * 1400, y: Math.random() * 700,
+      r: 1.2 + Math.random() * 1.8, phase: Math.random() * 6.28,
+      speed: 8 + Math.random() * 14
+    });
+  }
+
+  const player = {
+    x: 80, y: 260, w: 24, h: 24,
+    vx: 0, vy: 0,
+    facing: 1,
+    onGround: false,
+    onIce: false,
+    wallDir: 0,
+    coyote: 0,
+    jumpBuf: 0,
+    canDash: true,
+    dashTimer: 0,
+    dashDir: 1,
+    animTime: 0,
+    squashX: 1, squashY: 1,
+    deadTimer: 0
+  };
+
+  function resetPlayer() {
+    player.x = state.spawn.x;
+    player.y = state.spawn.y;
+    player.vx = 0; player.vy = 0;
+    player.facing = 1;
+    player.onGround = false;
+    player.onIce = false;
+    player.wallDir = 0;
+    player.coyote = 0;
+    player.jumpBuf = 0;
+    player.canDash = true;
+    player.dashTimer = 0;
+    player.squashX = 1; player.squashY = 1;
+    player.deadTimer = 0;
+    state.lookAhead = LOOK_AHEAD_PX;
+  }
+
+  function addParticles(x, y, count, colors, speed = 130) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (0.3 + Math.random() * 0.8) * speed;
+      state.particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 35,
+        life: 0.25 + Math.random() * 0.3,
+        maxLife: 0.55,
+        size: 3 + Math.random() * 3.5,
+        color: colors[(Math.random() * colors.length) | 0]
+      });
+    }
+  }
+
+  // --- World Parsing & Infinite Generation ---
+  function clearWorld() {
+    state.grid = Array.from({ length: 12 }, () => []);
+    state.cols = 0;
+    state.mushrooms = [];
+    state.spikes = [];
+    state.ambush = [];
+    state.logs = [];
+    state.saws = [];
+    state.dews = [];
+    state.winds = [];
+    state.movers = [];
+    state.breakables = [];
+    state.falling = [];
+    state.signs = [];
+    state.foods = [];
+    state.decor = [];
+    state.finish = null;
+    state.pickup = null;
+    state.hasPackage = false;
+    state.delivering = null;
+    state.particles = [];
+  }
+
+  function appendChunk(rows, isStart = false) {
+    const startCol = state.cols;
+    const chunkW = rows[0].length;
+    for (let r = 0; r < 12; r++) {
+      const line = rows[r] || '';
+      for (let c = 0; c < chunkW; c++) {
+        const ch = line[c] || '.';
+        const gx = startCol + c;
+        const wx = gx * T, wy = r * T;
+        state.grid[r][gx] = (ch === '#') ? 1 : (ch === 'C' ? 2 : 0);
+        if (ch === 'P' || (isStart && c === 2 && r === 8)) {
+          state.spawn = { x: wx + 6, y: wy + T - player.h };
+        } else if (ch === 'M') {
+          state.mushrooms.push({ x: wx, y: wy, w: T, h: T, squash: 0 });
+        } else if (ch === 'S') {
+          state.spikes.push({ x: wx + 4, y: wy + 12, w: T - 8, h: T - 12, gx, gy: r });
+        } else if (ch === 'A') {
+          state.ambush.push({ x: wx + 4, y: wy + 12, w: T - 8, h: T - 12, pop: 0, triggered: false, gx, gy: r });
+        } else if (ch === 'L') {
+          state.logs.push({ x: wx, y: wy + 4, w: T, h: 18, state: 'solid', timer: 0 });
+        } else if (ch === 'W') {
+          state.saws.push({ cx: wx + T/2, cy: wy + T/2, r: 17, ampX: T * 1.9, ampY: 0, phase: gx * 0.7, speed: 2.3, angle: 0 });
+        } else if (ch === 'V') {
+          state.saws.push({ cx: wx + T/2, cy: wy + T/2, r: 17, ampX: 0, ampY: T * 1.9, phase: gx * 0.7, speed: 2.3, angle: 0 });
+        } else if (ch === 'D') {
+          state.dews.push({ x: wx + T/2, y: wy + T/2, cooldown: 0, bob: gx * 0.8 + r });
+        } else if (ch === 'U') {
+          state.winds.push({ x: wx, y: wy - T * 2.6, w: T, h: T * 3.6, baseY: wy + T, phase: gx * 0.9 });
+        } else if (ch === 'H') {
+          const pw = T * 2.2, ph = 14;
+          state.movers.push({ cx: wx + T/2 - pw/2, cy: wy + 8, x: wx + T/2 - pw/2, y: wy + 8, prevX: wx + T/2 - pw/2, prevY: wy + 8, w: pw, h: ph, ampX: T * 2.1, ampY: 0, speed: 1.65, phase: gx * 0.5 });
+        } else if (ch === 'I') {
+          const pw = T * 2.0, ph = 14;
+          state.movers.push({ cx: wx + T/2 - pw/2, cy: wy, x: wx + T/2 - pw/2, y: wy, prevX: wx + T/2 - pw/2, prevY: wy, w: pw, h: ph, ampX: 0, ampY: T * 1.7, speed: 1.8, phase: gx * 0.6 });
+        } else if (ch === 'B') {
+          state.breakables.push({ x: wx, y: wy, w: T, h: T, broken: false });
+        } else if (ch === 'K') {
+          const isIceChunk = rows.some(ln => ln.includes('C'));
+          state.falling.push({
+            homeX: wx + T/2, homeY: wy + 12,
+            x: wx + T/2, y: wy + 12,
+            vy: 0, state: 'idle', timer: 0,
+            kind: isIceChunk ? 'icicle' : 'cone'
+          });
+        } else if (ch === 'F') {
+          state.foods.push({ x: wx + T/2, y: wy + T/2, kind: (gx + r) % 6, collected: false, bob: gx * 0.6 });
+        } else if (ch === 'E') {
+          state.finish = { x: wx, y: wy - 10, w: T, h: T + 10 };
+        }
+      }
+    }
+    // Sprinkle subtle forest decor on free grass tops
+    for (let c = startCol + 1; c < startCol + chunkW - 1; c++) {
+      for (let r = 1; r < 11; r++) {
+        if (state.grid[r][c] === 1 && state.grid[r - 1][c] === 0) {
+          const hash = (c * 73 + r * 31) % 19;
+          if (hash === 0 || hash === 5) {
+            const wx = c * T, wy = (r - 1) * T;
+            const busy = state.spikes.some(s => Math.abs(s.x - wx) < T) ||
+                         state.ambush.some(a => Math.abs(a.x - wx) < T) ||
+                         state.mushrooms.some(m => Math.abs(m.x - wx) < T);
+            if (!busy) {
+              state.decor.push({ x: wx + 2, y: wy + T, kind: (c + r) % 4 });
+            }
+          }
+        }
+      }
+    }
+    // Place cozy ultimaeblan signposts & Start Pickup Point (no overlaps!)
+    const signTexts = [
+      ['ДОСТАВКА', 'ultimaeblan →'],
+      ['КУРЬЕРСКАЯ', 'ultimaeblan'],
+      ['ЛЕС', 'ultimaeblan'],
+      ['ЭКСПРЕСС', 'ultimaeblan →']
+    ];
+    const findFlatGroundY = (colIdx) => {
+      if (colIdx <= startCol || colIdx >= startCol + chunkW - 1) return null;
+      for (let rr = 2; rr < 11; rr++) {
+        if (
+          state.grid[rr][colIdx] >= 1 && state.grid[rr - 1][colIdx] === 0 &&
+          state.grid[rr][colIdx - 1] >= 1 && state.grid[rr - 1][colIdx - 1] === 0 &&
+          state.grid[rr][colIdx + 1] >= 1 && state.grid[rr - 1][colIdx + 1] === 0
+        ) {
+          return rr * T;
+        }
+      }
+      return null;
+    };
+
+    // Start Pickup Point (ПУНКТ ВЫДАЧИ) + visible Delivery Package right at the start of speedrun
+    if (startCol === 0) {
+      const spawnGroundY = state.spawn.y + player.h;
+      // Place "ПУНКТ ВЫДАЧИ ultimaeblan" neatly behind the fox (col 0.95) so it never overlaps mushrooms/steps ahead
+      state.signs.push({
+        x: Math.max(38, state.spawn.x - T * 1.05),
+        y: spawnGroundY,
+        line1: 'ПУНКТ ВЫДАЧИ',
+        line2: 'ultimaeblan',
+        style: 'pickup'
+      });
+      // Place the actual Delivery Package right in front of the fox on the starting platform
+      if (state.mode === 'speedrun') {
+        state.pickup = {
+          x: state.spawn.x + T * 1.35,
+          y: spawnGroundY - 14,
+          collected: false
+        };
+        state.hasPackage = false;
+      } else {
+        // In infinite mode the fox starts already carrying a parcel
+        state.pickup = null;
+        state.hasPackage = true;
+      }
+    }
+
+    // Mid-level signposts: scan for clean flat open spots far from traps, mushrooms, food, walls & finish
+    let lastSignX = startCol === 0 ? state.spawn.x + T * 10 : startCol * T;
+    for (let c = startCol + 12; c < startCol + chunkW - 8; c++) {
+      const wx = c * T + T / 2;
+      if (wx - lastSignX < T * 24) continue;
+      const gy = findFlatGroundY(c);
+      if (gy === null) continue;
+      const busy =
+        state.spikes.some(s => Math.abs((s.x + s.w / 2) - wx) < T * 2.3) ||
+        state.ambush.some(a => Math.abs((a.x + a.w / 2) - wx) < T * 2.3) ||
+        state.mushrooms.some(m => Math.abs((m.x + m.w / 2) - wx) < T * 2.3) ||
+        state.foods.some(f => Math.abs(f.x - wx) < T * 2.1 && Math.abs(f.y - (gy - 18)) < T * 2.2) ||
+        state.logs.some(l => Math.abs((l.x + l.w / 2) - wx) < T * 2.5) ||
+        state.movers.some(mv => Math.abs((mv.cx + mv.w / 2) - wx) < mv.ampX + T * 2.0) ||
+        state.breakables.some(b => Math.abs((b.x + b.w / 2) - wx) < T * 2.2) ||
+        state.winds.some(u => Math.abs((u.x + u.w / 2) - wx) < T * 2.0) ||
+        (state.finish && Math.abs((state.finish.x + state.finish.w / 2) - wx) < T * 5.0);
+      if (!busy) {
+        const pair = signTexts[state.signs.length % signTexts.length];
+        state.signs.push({ x: wx, y: gy, line1: pair[0], line2: pair[1], style: 'mid' });
+        lastSignX = wx;
+      }
+    }
+    state.cols += chunkW;
+  }
+
+  function startSpeedrun(idx) {
+    resetKeys();
+    state.noclip = false;
+    state.usedNoclip = false;
+    state.mode = 'speedrun';
+    state.levelIndex = idx;
+    state.screen = 'playing';
+    state.runTime = 0;
+    state.runFood = 0;
+    clearWorld();
+    appendChunk(SPEEDRUN_LEVELS[idx].rows);
+    resetPlayer();
+    state.camX = player.x - 160;
+    state.camY = player.y - 120;
+    showPlayUI();
+  }
+
+  function startInfinite() {
+    resetKeys();
+    state.noclip = false;
+    state.usedNoclip = false;
+    state.mode = 'infinite';
+    state.screen = 'playing';
+    state.runTime = 0;
+    state.runFood = 0;
+    state.roomsPassed = 0;
+    state.maxDist = 0;
+    clearWorld();
+    // Safe starting room
+    appendChunk([
+      '............',
+      '............',
+      '............',
+      '............',
+      '............',
+      '............',
+      '.......F....',
+      '......###...',
+      '..P.........',
+      '############',
+      '############',
+      '############'
+    ]);
+    state.startX = state.spawn.x;
+    for (let i = 0; i < 4; i++) {
+      appendChunk(INFINITE_ROOMS[(Math.random() * INFINITE_ROOMS.length) | 0]);
+    }
+    resetPlayer();
+    state.camX = player.x - 160;
+    state.camY = player.y - 120;
+    showPlayUI();
+  }
+
+  function restartRun() {
+    if (state.mode === 'speedrun') startSpeedrun(state.levelIndex);
+    else startInfinite();
+  }
+
+  // --- Collision Helpers ---
+  function isSolidTile(gx, gy) {
+    if (gy < 0) return false;
+    if (gy >= state.rows) return false;
+    if (gx < 0 || gx >= state.cols) return true;
+    return state.grid[gy][gx] >= 1;
+  }
+
+  function rectOverlap(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
+  function getSolidsNear(x, y, w, h) {
+    const res = [];
+    const x0 = Math.floor(x / T) - 1, x1 = Math.floor((x + w) / T) + 1;
+    const y0 = Math.floor(y / T) - 1, y1 = Math.floor((y + h) / T) + 1;
+    for (let gy = y0; gy <= y1; gy++) {
+      for (let gx = x0; gx <= x1; gx++) {
+        if (isSolidTile(gx, gy)) {
+          const isIce = gy >= 0 && gy < state.rows && gx >= 0 && gx < state.cols && state.grid[gy][gx] === 2;
+          res.push({ x: gx * T, y: gy * T, w: T, h: T, ice: isIce });
+        }
+      }
+    }
+    for (let i = 0; i < state.logs.length; i++) {
+      const l = state.logs[i];
+      if (l.state !== 'gone') res.push({ x: l.x, y: l.y, w: l.w, h: l.h, log: l });
+    }
+    for (let i = 0; i < state.movers.length; i++) {
+      const mv = state.movers[i];
+      res.push({ x: mv.x, y: mv.y, w: mv.w, h: mv.h, mover: mv });
+    }
+    for (let i = 0; i < state.breakables.length; i++) {
+      const b = state.breakables[i];
+      if (!b.broken) res.push({ x: b.x, y: b.y, w: b.w, h: b.h, breakable: b });
+    }
+    return res;
+  }
+
+  function shatterBreakable(target) {
+    if (!target || target.broken) return;
+    target.broken = true;
+    state.shake = Math.max(state.shake, 0.14);
+    playSfx('break');
+    haptic('medium');
+    addParticles(target.x + target.w/2, target.y + target.h/2, 14, ['#8c5630','#c47a3e','#e69532','#4a2a16'], 175);
+    // Cleanly shatter vertically stacked neighbor in the same column so 2-tile doorways open smoothly
+    for (const other of state.breakables) {
+      if (!other.broken && Math.abs(other.x - target.x) < 2 && Math.abs(other.y - target.y) <= T + 2) {
+        other.broken = true;
+        addParticles(other.x + other.w/2, other.y + other.h/2, 10, ['#8c5630','#c47a3e','#e69532'], 150);
+      }
+    }
+  }
+
+  function killPlayer() {
+    if (state.noclip || player.deadTimer > 0) return;
+    player.deadTimer = 0.28;
+    state.shake = 0.22;
+    playSfx('die');
+    haptic('error');
+    addParticles(player.x + player.w/2, player.y + player.h/2, 18, getSkin().trail, 180);
+  }
+
+  function getMedalForTime(lvl, t) {
+    if (t === undefined || t === null || !lvl || !lvl.medals) return null;
+    if (t <= lvl.medals.gold) return 'gold';
+    if (t <= lvl.medals.silver) return 'silver';
+    if (t <= lvl.medals.bronze) return 'bronze';
+    return 'none';
+  }
+
+  function medalBadgeText(m) {
+    if (m === 'gold') return '🥇 Золото';
+    if (m === 'silver') return '🥈 Серебро';
+    if (m === 'bronze') return '🥉 Бронза';
+    return '📦 Доставлено';
+  }
+
+  function startDeliveryDrop() {
+    if (state.delivering || state.screen !== 'playing') return;
+    resetKeys();
+    const fi = state.finish;
+    const groundY = fi ? (fi.y + fi.h) : (player.y + player.h);
+    const targetX = fi ? (fi.x + fi.w / 2) : (player.x + player.w / 2 + 18);
+    state.delivering = {
+      timer: 0,
+      duration: 0.92,
+      bagX: player.x + player.w / 2,
+      bagY: player.y + 4,
+      startX: player.x + player.w / 2,
+      startY: player.y + 4,
+      targetX,
+      targetY: groundY - 12,
+      landed: false
+    };
+    player.vx = 0;
+    player.vy = -160;
+    player.facing = targetX >= player.x ? 1 : -1;
+    playSfx('win');
+    haptic('success');
+  }
+
+  function finishLevel() {
+    resetKeys();
+    state.screen = 'win';
+    const lvl = SPEEDRUN_LEVELS[state.levelIndex];
+    const prev = save.bestTimes[lvl.id];
+    const isNew = !state.usedNoclip && (prev === undefined || state.runTime < prev);
+    if (isNew) {
+      save.bestTimes[lvl.id] = state.runTime;
+      persist();
+    }
+    const curMedal = state.usedNoclip ? 'none' : getMedalForTime(lvl, state.runTime);
+    const medalEl = document.getElementById('winMedal');
+    medalEl.className = 'win-medal ' + (curMedal || 'none');
+    medalEl.textContent = state.usedNoclip ? '👻 No-Clip (без рекорда)' : medalBadgeText(curMedal);
+
+    const nextHint = document.getElementById('winNextMedal');
+    if (state.usedNoclip) {
+      nextHint.textContent = 'Пройди без No-Clip, чтобы забрать медаль и рекорд';
+    } else if (curMedal === 'gold') {
+      nextHint.textContent = '✨ Идеальная экспресс-доставка для ultimaeblan!';
+    } else if (curMedal === 'silver') {
+      nextHint.textContent = `До 🥇 золота: нужно быстрее на ${(state.runTime - lvl.medals.gold).toFixed(2)}с (цель ≤ ${lvl.medals.gold.toFixed(1)}с)`;
+    } else if (curMedal === 'bronze') {
+      nextHint.textContent = `До 🥈 серебра: нужно быстрее на ${(state.runTime - lvl.medals.silver).toFixed(2)}с (цель ≤ ${lvl.medals.silver.toFixed(1)}с)`;
+    } else {
+      nextHint.textContent = `До 🥉 бронзы: нужно быстрее на ${(state.runTime - lvl.medals.bronze).toFixed(2)}с (цель ≤ ${lvl.medals.bronze.toFixed(1)}с)`;
+    }
+
+    const suffix = state.usedNoclip ? ' • 👻 Режим полёта' : (isNew ? ' • 🎉 Новый рекорд!' : '');
+    document.getElementById('winSubtitle').textContent = lvl.name + suffix;
+    document.getElementById('winTime').textContent = state.runTime.toFixed(2) + 'с';
+    document.getElementById('winBest').textContent = save.bestTimes[lvl.id] !== undefined ? save.bestTimes[lvl.id].toFixed(2) + 'с' : '—';
+    document.getElementById('winFood').textContent = '🍔 ' + state.runFood;
+    const nextBtn = document.getElementById('btnWinNext');
+    if (state.levelIndex < SPEEDRUN_LEVELS.length - 1) {
+      nextBtn.classList.remove('hidden');
+    } else {
+      nextBtn.classList.add('hidden');
+    }
+    document.getElementById('winOverlay').classList.remove('hidden');
+  }
+
+  // --- Update Loop ---
+  function pruneBehindCamera() {
+    const cutoff = state.camX - 500;
+    if (cutoff <= 0) return;
+    state.mushrooms = state.mushrooms.filter(m => m.x + m.w > cutoff);
+    state.spikes = state.spikes.filter(s => s.x + s.w > cutoff);
+    state.ambush = state.ambush.filter(a => a.x + a.w > cutoff);
+    state.logs = state.logs.filter(l => l.x + l.w > cutoff);
+    state.saws = state.saws.filter(w => w.cx + w.ampX + w.r > cutoff);
+    state.dews = state.dews.filter(d => d.x > cutoff);
+    state.winds = state.winds.filter(u => u.x + u.w > cutoff);
+    state.movers = state.movers.filter(mv => mv.cx + mv.ampX + mv.w > cutoff);
+    state.breakables = state.breakables.filter(b => !b.broken && b.x + b.w > cutoff);
+    state.falling = state.falling.filter(k => k.homeX > cutoff);
+    state.signs = state.signs.filter(sg => sg.x > cutoff);
+    state.foods = state.foods.filter(f => !f.collected && f.x > cutoff);
+    state.decor = state.decor.filter(d => d.x > cutoff);
+  }
+
+  function update(dt) {
+    try {
+      updateInner(dt);
+    } finally {
+      keys.jumpJust = false;
+      keys.dashJust = false;
+    }
+  }
+
+  function updateInner(dt) {
+    state.time += dt;
+
+    // Ambient leaves
+    for (const lf of state.leaves) {
+      lf.x += lf.vx * dt;
+      lf.y += lf.vy * dt;
+      lf.rot += lf.vrot * dt;
+      if (lf.y > viewH + 20) { lf.y = -15; lf.x = Math.random() * (viewW + 200); }
+      if (lf.x < -30) lf.x = viewW + 30;
+    }
+
+    if (state.screen !== 'playing' || state.paused) return;
+
+    // Particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.life -= dt;
+      if (p.life <= 0) { state.particles.splice(i, 1); continue; }
+      p.vy += 320 * dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+    }
+
+    if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
+
+    // Delivery parcel drop cinematic at finish
+    if (state.delivering) {
+      const dv = state.delivering;
+      dv.timer += dt;
+      // Gentle hop settle for fox
+      player.vy = Math.min(480, player.vy + 900 * dt);
+      player.y = Math.min((state.finish ? state.finish.y + state.finish.h : player.y + player.h) - player.h, player.y + player.vy * dt);
+      const t = Math.min(1, dv.timer / 0.42);
+      dv.bagX = dv.startX + (dv.targetX - dv.startX) * t;
+      dv.bagY = dv.startY + (dv.targetY - dv.startY) * t - Math.sin(t * Math.PI) * 44;
+      if (t >= 1 && !dv.landed) {
+        dv.landed = true;
+        playSfx('drop');
+        haptic('medium');
+        addParticles(dv.targetX, dv.targetY + 6, 20, ['#ffd166','#ff9f1c','#8ac926','#fff3b0'], 150);
+      }
+      if (dv.timer >= dv.duration) {
+        finishLevel();
+      }
+      return;
+    }
+
+    // Respawn delay
+    if (player.deadTimer > 0) {
+      player.deadTimer -= dt;
+      if (player.deadTimer <= 0) {
+        if (state.mode === 'infinite') {
+          startInfinite();
+        } else {
+          // Reset ambush spikes, logs & dews on speedrun death
+          for (const a of state.ambush) { a.pop = 0; a.triggered = false; }
+          for (const l of state.logs) { l.state = 'solid'; l.timer = 0; }
+          for (const d of state.dews) { d.cooldown = 0; }
+          for (const b of state.breakables) { b.broken = false; }
+          for (const k of state.falling) { k.x = k.homeX; k.y = k.homeY; k.vy = 0; k.state = 'idle'; k.timer = 0; }
+          if (state.pickup) { state.pickup.collected = false; state.hasPackage = false; }
+          resetPlayer();
+        }
+      }
+      return;
+    }
+
+    state.runTime += dt;
+
+    // Update moving platforms & carry player if standing on top of one
+    for (const mv of state.movers) {
+      mv.prevX = mv.x;
+      mv.prevY = mv.y;
+      mv.x = mv.cx + Math.sin(state.time * mv.speed + mv.phase) * mv.ampX;
+      mv.y = mv.cy + Math.cos(state.time * mv.speed + mv.phase) * mv.ampY;
+      const dx = mv.x - mv.prevX;
+      const dy = mv.y - mv.prevY;
+      const riding = player.onGround &&
+        player.x + player.w > mv.prevX + 1 &&
+        player.x < mv.prevX + mv.w - 1 &&
+        Math.abs((player.y + player.h) - mv.prevY) <= 4;
+      if (riding) {
+        player.x += dx;
+        player.y += dy;
+      }
+    }
+
+    // Infinite room streaming
+    if (state.mode === 'infinite') {
+      const distM = Math.max(0, Math.floor((player.x - state.startX) / T));
+      if (distM > state.maxDist) {
+        state.maxDist = distM;
+        state.roomsPassed = Math.floor(distM / 16);
+        if (!state.usedNoclip) {
+          if (state.maxDist > save.bestDist) { save.bestDist = state.maxDist; persist(); }
+          if (state.roomsPassed > save.bestRooms) { save.bestRooms = state.roomsPassed; persist(); }
+        }
+      }
+      if (player.x > (state.cols - 24) * T) {
+        appendChunk(INFINITE_ROOMS[(Math.random() * INFINITE_ROOMS.length) | 0]);
+        pruneBehindCamera();
+      }
+    }
+
+    // --- No-Clip Free Flight (4-way movement, no collisions, invincible) ---
+    if (state.noclip) {
+      const flySpeed = keys.boost ? 560 : 340;
+      const mx = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+      const my = ((keys.down || keys.dashHold) ? 1 : 0) - (keys.jump ? 1 : 0);
+      if (mx !== 0) player.facing = mx;
+      player.vx = mx * flySpeed;
+      player.vy = my * flySpeed;
+      player.x = Math.max(0, Math.min(state.cols * T - player.w, player.x + player.vx * dt));
+      player.y = Math.max(-T * 2, Math.min(state.rows * T - player.h, player.y + player.vy * dt));
+      player.onGround = false;
+      player.onIce = false;
+      player.wallDir = 0;
+      player.canDash = true;
+      player.dashTimer = 0;
+      player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
+      player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+
+      if ((mx !== 0 || my !== 0) && Math.random() < 0.45) {
+        addParticles(player.x + player.w/2, player.y + player.h/2, 1, ['#7ce8ff','#c7f9ff','#ffffff'], 35);
+      }
+
+      if (state.pickup && !state.pickup.collected) {
+        const pdx = (player.x + player.w / 2) - state.pickup.x;
+        const pdy = (player.y + player.h / 2) - state.pickup.y;
+        if (pdx * pdx + pdy * pdy < 34 * 34) {
+          state.pickup.collected = true;
+          state.hasPackage = true;
+          playSfx('collect');
+          haptic('medium');
+          addParticles(state.pickup.x, state.pickup.y, 14, ['#ffd166','#ff9f1c','#8ac926','#fff3b0'], 130);
+          showToast('📦 Пакет взят! Неси к финишу');
+        }
+      }
+
+      if (state.finish && rectOverlap(player.x, player.y, player.w, player.h, state.finish.x, state.finish.y, state.finish.w, state.finish.h)) {
+        if (state.mode === 'speedrun' && !state.hasPackage) {
+          showToast('📦 Сначала забери пакет на старте!');
+        } else {
+          state.noclip = false;
+          syncNoclipUI();
+          startDeliveryDrop();
+          return;
+        }
+      }
+
+      const targetLead = player.facing * LOOK_AHEAD_PX;
+      state.lookAhead += (targetLead - state.lookAhead) * Math.min(1, dt * 4.5);
+      const visW = viewW / CAMERA_ZOOM;
+      const visH = viewH / CAMERA_ZOOM;
+      const targetCamX = player.x + player.w/2 + state.lookAhead - visW * 0.45;
+      const targetCamY = player.y + player.h/2 - visH * 0.56;
+      const maxCamX = Math.max(0, state.cols * T - visW);
+      const maxCamY = Math.max(0, state.rows * T - visH + 24);
+      state.camX += (Math.max(0, Math.min(maxCamX, targetCamX)) - state.camX) * Math.min(1, dt * 8);
+      state.camY += (Math.max(-40, Math.min(maxCamY, targetCamY)) - state.camY) * Math.min(1, dt * 7);
+
+      updateHud();
+      return;
+    }
+
+    // Player movement & Super Meat Boy physics (with slippery ice crust handling)
+    const onIceNow = player.onGround && player.onIce;
+    const MOVE_SPEED = onIceNow ? 295 : 245;
+    const ACCEL = onIceNow ? 860 : (player.onGround ? 2100 : 1450);
+    const FRIC = onIceNow ? 185 : (player.onGround ? 1950 : 750);
+    const GRAV = 1280;
+    const JUMP_V = -445;
+    const DASH_SPEED = 520;
+
+    const dir = (keys.right ? 1 : 0) - (keys.left ? 1 : 0);
+    if (dir !== 0) player.facing = dir;
+
+    if (keys.jumpJust) player.jumpBuf = 0.12;
+    else player.jumpBuf = Math.max(0, player.jumpBuf - dt);
+
+    if (player.onGround) player.coyote = 0.11;
+    else player.coyote = Math.max(0, player.coyote - dt);
+
+    // Dash trigger
+    if (keys.dashJust && player.canDash && player.dashTimer <= 0) {
+      player.canDash = false;
+      player.dashTimer = 0.15;
+      player.dashDir = dir !== 0 ? dir : player.facing;
+      player.vx = player.dashDir * DASH_SPEED;
+      player.vy = 0;
+      player.squashX = 1.32; player.squashY = 0.72;
+      playSfx('dash');
+      haptic('medium');
+      addParticles(player.x + player.w/2, player.y + player.h/2, 10, getSkin().trail, 110);
+    }
+
+    if (player.dashTimer > 0) {
+      player.dashTimer -= dt;
+      player.vx = player.dashDir * DASH_SPEED;
+      player.vy = 0;
+      if (Math.random() < 0.75) {
+        addParticles(player.x + player.w/2, player.y + player.h/2, 1, getSkin().trail, 40);
+      }
+    } else {
+      if (dir !== 0) {
+        player.vx += dir * ACCEL * dt;
+        if (Math.abs(player.vx) > MOVE_SPEED) player.vx = Math.sign(player.vx) * MOVE_SPEED;
+      } else {
+        const drop = FRIC * dt;
+        if (Math.abs(player.vx) <= drop) player.vx = 0;
+        else player.vx -= Math.sign(player.vx) * drop;
+      }
+
+      // Gravity & Wall Slide
+      let g = GRAV;
+      if (!keys.jump && player.vy < -120) g *= 2.15; // Variable jump cut
+      player.vy = Math.min(620, player.vy + g * dt);
+      if (player.wallDir !== 0 && !player.onGround && player.vy > 110 && dir === player.wallDir) {
+        player.vy = 110;
+      }
+
+      // Jump / Wall Jump
+      if (player.jumpBuf > 0) {
+        if (player.coyote > 0) {
+          player.vy = JUMP_V;
+          player.onGround = false;
+          player.coyote = 0;
+          player.jumpBuf = 0;
+          player.squashX = 0.86; player.squashY = 1.15;
+          playSfx('jump');
+          haptic('light');
+          addParticles(player.x + player.w/2, player.y + player.h, 6, ['#e8d4b0','#8cb34a'], 70);
+        } else if (player.wallDir !== 0) {
+          player.vy = JUMP_V * 0.96;
+          player.vx = -player.wallDir * MOVE_SPEED * 1.15;
+          player.facing = -player.wallDir;
+          player.jumpBuf = 0;
+          player.canDash = true;
+          player.squashX = 0.86; player.squashY = 1.15;
+          playSfx('jump');
+          haptic('light');
+          addParticles(player.x + (player.wallDir > 0 ? player.w : 0), player.y + player.h/2, 7, ['#e8d4b0','#c47a3e'], 90);
+        }
+      }
+    }
+
+    // Substepped move & collide (prevents tunneling through thin logs at 30 FPS)
+    const maxDisp = Math.max(Math.abs(player.vx * dt), Math.abs(player.vy * dt));
+    const subSteps = maxDisp > 10 ? Math.ceil(maxDisp / 10) : 1;
+    const subDt = dt / subSteps;
+    const wasGround = player.onGround;
+    player.wallDir = 0;
+    let landedThisFrame = false;
+
+    for (let step = 0; step < subSteps; step++) {
+      // Horizontal move & collide
+      player.x += player.vx * subDt;
+      let solids = getSolidsNear(player.x, player.y, player.w, player.h);
+      for (const s of solids) {
+        if (s.breakable && s.breakable.broken) continue;
+        if (rectOverlap(player.x, player.y, player.w, player.h, s.x, s.y, s.w, s.h)) {
+          if (s.breakable && player.dashTimer > 0) {
+            shatterBreakable(s.breakable);
+            continue;
+          }
+          if (player.vx > 0) {
+            player.x = s.x - player.w;
+            player.wallDir = 1;
+          } else if (player.vx < 0) {
+            player.x = s.x + s.w;
+            player.wallDir = -1;
+          }
+          player.vx = 0;
+          if (!player.onGround) player.canDash = true;
+        }
+      }
+
+      // Vertical move & collide
+      player.y += player.vy * subDt;
+      player.onGround = false;
+      player.onIce = false;
+      solids = getSolidsNear(player.x, player.y, player.w, player.h);
+      for (const s of solids) {
+        if (s.breakable && s.breakable.broken) continue;
+        if (rectOverlap(player.x, player.y, player.w, player.h, s.x, s.y, s.w, s.h)) {
+          if (player.vy > 0) {
+            player.y = s.y - player.h;
+            player.vy = 0;
+            player.onGround = true;
+            if (s.ice) player.onIce = true;
+            player.canDash = true;
+            landedThisFrame = true;
+            if (s.log && s.log.state === 'solid') {
+              s.log.state = 'shaking';
+              s.log.timer = 0.55;
+            }
+          } else if (player.vy < 0) {
+            player.y = s.y + s.h;
+            player.vy = 0;
+          }
+        }
+      }
+    }
+    if (landedThisFrame && !wasGround) { player.squashX = 1.24; player.squashY = 0.78; }
+
+    // Wall check even if vx == 0
+    if (!player.onGround && player.wallDir === 0) {
+      const leftSol = getSolidsNear(player.x - 2, player.y + 4, 2, player.h - 8);
+      if (leftSol.some(s => rectOverlap(player.x - 2, player.y + 4, 2, player.h - 8, s.x, s.y, s.w, s.h))) player.wallDir = -1;
+      const rightSol = getSolidsNear(player.x + player.w, player.y + 4, 2, player.h - 8);
+      if (rightSol.some(s => rectOverlap(player.x + player.w, player.y + 4, 2, player.h - 8, s.x, s.y, s.w, s.h))) player.wallDir = 1;
+    }
+
+    // Fall into abyss
+    if (player.y > state.rows * T + 70) {
+      killPlayer();
+      return;
+    }
+
+    // Squash recovery & run animation
+    player.squashX += (1 - player.squashX) * Math.min(1, dt * 14);
+    player.squashY += (1 - player.squashY) * Math.min(1, dt * 14);
+    if (player.onGround && Math.abs(player.vx) > 25) {
+      player.animTime += dt * 10;
+      if (player.onIce && Math.abs(player.vx) > 75 && Math.random() < 0.35) {
+        addParticles(player.x + player.w/2, player.y + player.h, 1, ['#d8f6ff','#9be0ff','#ffffff'], 45);
+      }
+    }
+
+    // Update crumbling logs
+    for (const l of state.logs) {
+      if (l.state === 'shaking') {
+        l.timer -= dt;
+        if (l.timer <= 0) {
+          l.state = 'gone';
+          l.timer = 2.2;
+          addParticles(l.x + l.w/2, l.y + l.h/2, 8, ['#6b4423','#7aa33e','#3d2514'], 95);
+        }
+      } else if (l.state === 'gone') {
+        l.timer -= dt;
+        if (l.timer <= 0) l.state = 'solid';
+      }
+    }
+
+    // Mushroom bouncers (ONLY mushrooms bounce!)
+    for (const m of state.mushrooms) {
+      if (m.squash > 0) m.squash = Math.max(0, m.squash - dt * 4);
+      if (rectOverlap(player.x, player.y, player.w, player.h, m.x + 4, m.y + 10, m.w - 8, m.h - 10)) {
+        player.vy = -595;
+        player.onGround = false;
+        player.canDash = true;
+        player.dashTimer = 0;
+        player.squashX = 0.82; player.squashY = 1.20;
+        m.squash = 1;
+        playSfx('bounce');
+        haptic('medium');
+        addParticles(m.x + m.w/2, m.y + 10, 12, ['#f6d58e','#d65a31','#a3d95b'], 130);
+      }
+    }
+
+    // Dewdrop Dash Crystals (restore air dash + gentle upward lift)
+    for (const d of state.dews) {
+      if (d.cooldown > 0) {
+        d.cooldown = Math.max(0, d.cooldown - dt);
+        continue;
+      }
+      const dx = (player.x + player.w/2) - d.x;
+      const dy = (player.y + player.h/2) - d.y;
+      if (dx * dx + dy * dy < 25 * 25) {
+        d.cooldown = 2.2;
+        player.canDash = true;
+        if (player.vy > -140) player.vy = -175;
+        player.squashX = 0.9; player.squashY = 1.12;
+        playSfx('dew');
+        haptic('light');
+        addParticles(d.x, d.y, 12, ['#7ce8ff','#c7f9ff','#ffffff'], 115);
+      }
+    }
+
+    // Updraft Wind Streams (smooth vertical lift)
+    for (const u of state.winds) {
+      if (rectOverlap(player.x, player.y, player.w, player.h, u.x + 2, u.y, u.w - 4, u.h)) {
+        if (player.dashTimer <= 0) {
+          player.vy -= 2150 * dt;
+          if (player.vy < -285) player.vy = -285;
+          player.onGround = false;
+        }
+        if (Math.random() < 0.35) {
+          state.particles.push({
+            x: u.x + 4 + Math.random() * (u.w - 8),
+            y: u.baseY - Math.random() * 24,
+            vx: (Math.random() - 0.5) * 20,
+            vy: -160 - Math.random() * 90,
+            life: 0.35, maxLife: 0.35,
+            size: 2.5 + Math.random() * 2,
+            color: Math.random() < 0.5 ? '#f7e6c4' : '#e69532'
+          });
+        }
+      }
+    }
+
+    // Static spikes (ALWAYS lethal)
+    for (const s of state.spikes) {
+      if (rectOverlap(player.x + 3, player.y + 3, player.w - 6, player.h - 4, s.x + 3, s.y + 6, s.w - 6, s.h - 6)) {
+        killPlayer();
+        return;
+      }
+    }
+
+    // Ambush pop-up spikes (ALWAYS lethal when popped)
+    for (const a of state.ambush) {
+      const dist = Math.hypot((player.x + player.w/2) - (a.x + a.w/2), (player.y + player.h/2) - (a.y + a.h/2));
+      if (!a.triggered && dist < T * 2.3) a.triggered = true;
+      if (a.triggered && a.pop < 1) a.pop = Math.min(1, a.pop + dt * 6.5);
+      if (a.pop > 0.35) {
+        const curH = a.h * a.pop;
+        if (rectOverlap(player.x + 3, player.y + 3, player.w - 6, player.h - 4, a.x + 3, a.y + (a.h - curH) + 4, a.w - 6, curH - 4)) {
+          killPlayer();
+          return;
+        }
+      }
+    }
+
+    // Falling pine cones & icicles (shake when player nears, then drop!)
+    for (const k of state.falling) {
+      if (k.state === 'idle') {
+        const dx = Math.abs((player.x + player.w/2) - k.x);
+        const dy = (player.y + player.h/2) - k.y;
+        if (dx < T * 2.2 && dy > -10 && dy < T * 9.5) {
+          k.state = 'shaking';
+          k.timer = 0.28;
+        }
+      } else if (k.state === 'shaking') {
+        k.timer -= dt;
+        if (Math.random() < 0.35) {
+          const cols = k.kind === 'icicle' ? ['#d8f6ff','#9be0ff'] : ['#8c5630','#c47a3e'];
+          addParticles(k.x, k.y + 8, 1, cols, 35);
+        }
+        if (k.timer <= 0) {
+          k.state = 'falling';
+          k.vy = 60;
+        }
+      } else if (k.state === 'falling') {
+        k.vy = Math.min(540, k.vy + 1180 * dt);
+        k.y += k.vy * dt;
+        // Player hit check
+        if (rectOverlap(player.x + 3, player.y + 3, player.w - 6, player.h - 4, k.x - 8, k.y - 10, 16, 20)) {
+          killPlayer();
+          return;
+        }
+        // Hit solid tile or bottom of world -> shatter & respawn timer
+        const gx = Math.floor(k.x / T);
+        const gy = Math.floor((k.y + 10) / T);
+        if (k.y > state.rows * T + 20 || (gy >= 0 && gy < state.rows && gx >= 0 && gx < state.cols && state.grid[gy][gx] >= 1)) {
+          k.state = 'respawn';
+          k.timer = 2.8;
+          const cols = k.kind === 'icicle' ? ['#d8f6ff','#9be0ff','#ffffff'] : ['#6e4021','#9c6034','#c47a3e'];
+          addParticles(k.x, k.y, 10, cols, 120);
+          playSfx('break');
+        }
+      } else if (k.state === 'respawn') {
+        k.timer -= dt;
+        if (k.timer <= 0) {
+          k.x = k.homeX; k.y = k.homeY; k.vy = 0; k.state = 'idle';
+        }
+      }
+    }
+
+    // Patrolling thorny vine saws (ALWAYS lethal)
+    for (const w of state.saws) {
+      w.angle += dt * 4.5;
+      const sx = w.cx + Math.sin(state.time * w.speed + w.phase) * w.ampX;
+      const sy = w.cy + Math.cos(state.time * w.speed + w.phase) * w.ampY;
+      w.x = sx; w.y = sy;
+      const dx = (player.x + player.w/2) - sx;
+      const dy = (player.y + player.h/2) - sy;
+      if (dx * dx + dy * dy < (w.r + 7) * (w.r + 7)) {
+        killPlayer();
+        return;
+      }
+    }
+
+    // Food collectibles
+    for (const f of state.foods) {
+      if (f.collected) continue;
+      const dx = (player.x + player.w/2) - f.x;
+      const dy = (player.y + player.h/2) - f.y;
+      if (dx * dx + dy * dy < 24 * 24) {
+        f.collected = true;
+        state.runFood++;
+        if (!state.usedNoclip) {
+          save.orders++;
+          persist();
+        }
+        playSfx('collect');
+        haptic('light');
+        addParticles(f.x, f.y, 10, ['#ffd166','#ff9f1c','#fff3b0'], 110);
+      }
+    }
+
+    // Start Delivery Package pickup check
+    if (state.pickup && !state.pickup.collected) {
+      const pdx = (player.x + player.w / 2) - state.pickup.x;
+      const pdy = (player.y + player.h / 2) - state.pickup.y;
+      if (pdx * pdx + pdy * pdy < 34 * 34) {
+        state.pickup.collected = true;
+        state.hasPackage = true;
+        playSfx('collect');
+        haptic('medium');
+        addParticles(state.pickup.x, state.pickup.y, 14, ['#ffd166','#ff9f1c','#8ac926','#fff3b0'], 130);
+        showToast('📦 Пакет взят! Неси к финишу');
+      }
+    }
+
+    // Finish signpost -> launch parcel drop animation!
+    if (state.finish && rectOverlap(player.x, player.y, player.w, player.h, state.finish.x, state.finish.y, state.finish.w, state.finish.h)) {
+      if (state.mode === 'speedrun' && !state.hasPackage) {
+        showToast('📦 Сначала забери пакет на старте!');
+      } else {
+        startDeliveryDrop();
+        return;
+      }
+    }
+
+    // Camera with smooth forward look-ahead at fixed 1.4x zoom
+    const targetLead = player.facing * LOOK_AHEAD_PX;
+    state.lookAhead += (targetLead - state.lookAhead) * Math.min(1, dt * 4.5);
+    const visW = viewW / CAMERA_ZOOM;
+    const visH = viewH / CAMERA_ZOOM;
+    const targetCamX = player.x + player.w/2 + state.lookAhead - visW * 0.45;
+    const targetCamY = player.y + player.h/2 - visH * 0.56;
+    const maxCamX = Math.max(0, state.cols * T - visW);
+    const maxCamY = Math.max(0, state.rows * T - visH + 24);
+    state.camX += (Math.max(0, Math.min(maxCamX, targetCamX)) - state.camX) * Math.min(1, dt * 8);
+    state.camY += (Math.max(-40, Math.min(maxCamY, targetCamY)) - state.camY) * Math.min(1, dt * 7);
+
+    // Update HUD text
+    updateHud();
+  }
+
+  // --- Rendering ---
+  function drawBackground() {
+    // Warm sunset autumn sky
+    const sky = ctx.createLinearGradient(0, 0, 0, viewH);
+    sky.addColorStop(0, '#c97e56');
+    sky.addColorStop(0.42, '#eba975');
+    sky.addColorStop(0.78, '#f7d5a8');
+    sky.addColorStop(1, '#e8be92');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, viewW, viewH);
+
+    // Soft glowing sun
+    const sunX = viewW * 0.74, sunY = viewH * 0.28;
+    const sg = ctx.createRadialGradient(sunX, sunY, 8, sunX, sunY, 130);
+    sg.addColorStop(0, 'rgba(255, 249, 224, 0.92)');
+    sg.addColorStop(0.35, 'rgba(255, 228, 173, 0.38)');
+    sg.addColorStop(1, 'rgba(255, 228, 173, 0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(sunX, sunY, 130, 0, Math.PI * 2); ctx.fill();
+
+    const scroll = state.screen === 'menu' ? state.time * 22 : state.camX;
+
+    // Far misty hills (parallax 0.12)
+    ctx.fillStyle = '#c48f74';
+    ctx.beginPath();
+    ctx.moveTo(0, viewH);
+    for (let x = 0; x <= viewW + 40; x += 40) {
+      const h = Math.sin((x + scroll * 0.12) * 0.0045) * 42 + Math.cos((x + scroll * 0.12) * 0.002) * 26;
+      ctx.lineTo(x, viewH * 0.62 + h);
+    }
+    ctx.lineTo(viewW, viewH); ctx.closePath(); ctx.fill();
+
+    // Mid autumn trees (parallax 0.25)
+    drawTreeLayer(scroll * 0.25, viewH * 0.88, 110, '#ad6b4b', '#d1824b', 0.72);
+    // Near autumn trees (parallax 0.42)
+    drawTreeLayer(scroll * 0.42, viewH * 0.96, 150, '#8c4f35', '#c46632', 0.85);
+
+    // Pollen
+    ctx.fillStyle = 'rgba(255, 244, 199, 0.65)';
+    for (const p of state.pollen) {
+      const px = ((p.x - scroll * 0.2 + state.time * p.speed) % (viewW + 40) + viewW + 40) % (viewW + 40) - 20;
+      const py = (p.y + Math.sin(state.time * 1.5 + p.phase) * 14) % viewH;
+      ctx.beginPath(); ctx.arc(px, py, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // Falling leaves
+    for (const lf of state.leaves) {
+      ctx.save();
+      ctx.translate(lf.x, lf.y);
+      ctx.rotate(lf.rot);
+      ctx.fillStyle = lf.color;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, lf.size, lf.size * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  function drawTreeLayer(offset, baseY, spacing, trunkCol, crownCol, alpha) {
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    const startI = Math.floor(offset / spacing) - 1;
+    const count = Math.ceil(viewW / spacing) + 3;
+    for (let i = startI; i < startI + count; i++) {
+      const sx = i * spacing - offset;
+      const seed = Math.abs(Math.sin(i * 12.9898) * 43758.5453) % 1;
+      const trunkH = 90 + seed * 95;
+      const trunkW = 10 + seed * 8;
+      ctx.fillStyle = trunkCol;
+      ctx.fillRect(sx - trunkW/2, baseY - trunkH, trunkW, trunkH + 40);
+      ctx.fillStyle = crownCol;
+      const r = 34 + seed * 26;
+      ctx.beginPath();
+      ctx.arc(sx, baseY - trunkH, r, 0, Math.PI * 2);
+      ctx.arc(sx - r * 0.55, baseY - trunkH + 12, r * 0.68, 0, Math.PI * 2);
+      ctx.arc(sx + r * 0.55, baseY - trunkH + 14, r * 0.64, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  function drawWorld() {
+    ctx.save();
+    ctx.scale(CAMERA_ZOOM, CAMERA_ZOOM);
+    let shX = 0, shY = 0;
+    if (state.shake > 0) {
+      shX = (Math.random() - 0.5) * 8;
+      shY = (Math.random() - 0.5) * 8;
+    }
+    ctx.translate(-Math.round(state.camX) + shX, -Math.round(state.camY) + shY);
+    ctx.imageSmoothingEnabled = false;
+
+    const visW = viewW / CAMERA_ZOOM;
+    const c0 = Math.max(0, Math.floor(state.camX / T) - 1);
+    const c1 = Math.min(state.cols - 1, Math.ceil((state.camX + visW) / T) + 1);
+
+    // 1. Decor behind player
+    for (const d of state.decor) {
+      if (d.x < state.camX - 60 || d.x > state.camX + visW + 60) continue;
+      if (sprites.tiles && sprites.tiles.decor[d.kind]) {
+        const sp = sprites.tiles.decor[d.kind];
+        const dw = 28, dh = Math.round(dw * (sp.height / sp.width));
+        ctx.drawImage(sp, d.x + (T - dw)/2, d.y - dh + 2, dw, dh);
+      }
+    }
+
+    // 2. Seamless Terrain Tiles (normal & icy crust) + outer dark outline on exposed edges
+    for (let r = 0; r < state.rows; r++) {
+      for (let c = c0; c <= c1; c++) {
+        const cell = state.grid[r][c];
+        if (cell < 1) continue;
+        const isIce = cell === 2;
+        const x = c * T, y = r * T;
+        const topOpen = (r === 0 || state.grid[r - 1][c] === 0);
+        const botOpen = (r === state.rows - 1 || state.grid[r + 1][c] === 0);
+        const leftOpen = (c > 0 && state.grid[r][c - 1] === 0);
+        const rightOpen = (c < state.cols - 1 && state.grid[r][c + 1] === 0);
+
+        if (sprites.tiles) {
+          const variant = (c * 7 + r * 3) % 3;
+          const tex = (topOpen && !isIce) ? sprites.tiles.grass[variant] : sprites.tiles.dirt[variant];
+          ctx.drawImage(tex, x, y, T, T);
+        } else {
+          ctx.fillStyle = '#6c4228';
+          ctx.fillRect(x, y, T, T);
+          if (topOpen && !isIce) {
+            ctx.fillStyle = '#739c36';
+            ctx.fillRect(x, y, T, 9);
+          }
+        }
+        if (isIce) {
+          // Cool frost tint + glossy icy top crust
+          ctx.fillStyle = 'rgba(135, 212, 245, 0.34)';
+          ctx.fillRect(x, y, T, T);
+          if (topOpen) {
+            ctx.fillStyle = '#9fe3ff';
+            ctx.fillRect(x, y, T, 9);
+            ctx.fillStyle = '#ebfbff';
+            ctx.fillRect(x, y + 2, T, 3);
+            // Tiny icicle teeth
+            ctx.fillStyle = '#7acae8';
+            ctx.fillRect(x + 5, y + 9, 4, 4);
+            ctx.fillRect(x + 17, y + 9, 3, 5);
+            ctx.fillRect(x + 27, y + 9, 4, 3);
+          }
+        }
+        // Clean dark outline ONLY on outer exposed edges
+        ctx.fillStyle = isIce ? '#2d5773' : '#2b1910';
+        if (topOpen) ctx.fillRect(x, y, T, 2);
+        if (botOpen) ctx.fillRect(x, y + T - 2, T, 2);
+        if (leftOpen) ctx.fillRect(x, y, 2, T);
+        if (rightOpen) ctx.fillRect(x + T - 2, y, 2, T);
+      }
+    }
+
+    const viewMinX = state.camX - 80;
+    const viewMaxX = state.camX + visW + 80;
+
+    // 2.5. Updraft Wind Columns
+    for (const u of state.winds) {
+      if (u.x + u.w < viewMinX || u.x > viewMaxX) continue;
+      const wg = ctx.createLinearGradient(u.x, u.baseY, u.x, u.y);
+      wg.addColorStop(0, 'rgba(255, 240, 200, 0.34)');
+      wg.addColorStop(0.65, 'rgba(255, 245, 215, 0.16)');
+      wg.addColorStop(1, 'rgba(255, 245, 215, 0)');
+      ctx.fillStyle = wg;
+      ctx.fillRect(u.x + 2, u.y, u.w - 4, u.h);
+
+      // Rising wind streaks
+      ctx.strokeStyle = 'rgba(255, 250, 232, 0.52)';
+      ctx.lineWidth = 1.6;
+      for (let k = 0; k < 3; k++) {
+        const prog = ((state.time * 1.45 + u.phase + k * 0.33) % 1);
+        const sy = u.baseY - prog * u.h;
+        const sx = u.x + 7 + k * 11 + Math.sin(prog * 6.28 + k) * 3;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx, sy - 14);
+        ctx.stroke();
+      }
+      // Cozy mossy vent base
+      ctx.fillStyle = '#4a3120';
+      ctx.fillRect(u.x + 3, u.baseY - 5, u.w - 6, 5);
+      ctx.fillStyle = '#8ec252';
+      ctx.fillRect(u.x + 5, u.baseY - 6, u.w - 10, 2);
+    }
+
+    // 2.7. Moving Platforms (+ subtle rail guide)
+    for (const mv of state.movers) {
+      if (mv.cx + mv.ampX + mv.w < viewMinX || mv.cx - mv.ampX > viewMaxX) continue;
+      // Subtle dotted rail
+      ctx.save();
+      ctx.strokeStyle = 'rgba(44, 27, 18, 0.35)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(mv.cx - mv.ampX + mv.w/2, mv.cy - mv.ampY + mv.h/2);
+      ctx.lineTo(mv.cx + mv.ampX + mv.w/2, mv.cy + mv.ampY + mv.h/2);
+      ctx.stroke();
+      ctx.restore();
+
+      if (sprites.props && sprites.props.log) {
+        ctx.drawImage(sprites.props.log, mv.x - 4, mv.y - 3, mv.w + 8, mv.h + 7);
+      } else {
+        ctx.fillStyle = '#6b4226';
+        ctx.fillRect(mv.x, mv.y, mv.w, mv.h);
+        ctx.fillStyle = '#92bf49';
+        ctx.fillRect(mv.x + 2, mv.y, mv.w - 4, 4);
+      }
+      // Highlight rivets so players instantly tell moving platforms apart from crumbling logs
+      ctx.fillStyle = '#f5b942';
+      ctx.fillRect(mv.x + 5, mv.y + mv.h/2 - 2, 4, 4);
+      ctx.fillRect(mv.x + mv.w - 9, mv.y + mv.h/2 - 2, 4, 4);
+    }
+
+    // 2.8. Dash-Breakable Cracked Wooden Barriers
+    for (const b of state.breakables) {
+      if (b.broken || b.x + b.w < viewMinX || b.x > viewMaxX) continue;
+      // Stacked dry autumn timber look
+      ctx.fillStyle = '#6e4021';
+      ctx.fillRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+      ctx.fillStyle = '#8d5630';
+      ctx.fillRect(b.x + 3, b.y + 3, b.w - 6, 9);
+      ctx.fillRect(b.x + 3, b.y + 14, b.w - 6, 9);
+      ctx.fillRect(b.x + 3, b.y + 25, b.w - 6, 8);
+      // Dark outline
+      ctx.strokeStyle = '#2b180e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+      // Bright glowing crack / dash-weakness cue
+      ctx.strokeStyle = '#ffcf70';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(b.x + 8, b.y + 6);
+      ctx.lineTo(b.x + 18, b.y + 17);
+      ctx.lineTo(b.x + 13, b.y + 22);
+      ctx.lineTo(b.x + 26, b.y + 30);
+      ctx.stroke();
+      ctx.strokeStyle = '#2b180e';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(b.x + 9, b.y + 6);
+      ctx.lineTo(b.x + 19, b.y + 17);
+      ctx.lineTo(b.x + 14, b.y + 22);
+      ctx.lineTo(b.x + 27, b.y + 30);
+      ctx.stroke();
+    }
+
+    // 3. Crumbling Logs
+    for (const l of state.logs) {
+      if (l.state === 'gone' || l.x + l.w < viewMinX || l.x > viewMaxX) continue;
+      const ox = l.state === 'shaking' ? (Math.random() - 0.5) * 4 : 0;
+      if (sprites.props && sprites.props.log) {
+        ctx.drawImage(sprites.props.log, l.x - 4 + ox, l.y - 3, l.w + 8, l.h + 7);
+      } else {
+        ctx.fillStyle = '#5c3820';
+        ctx.fillRect(l.x + ox, l.y, l.w, l.h);
+        ctx.fillStyle = '#7ca33c';
+        ctx.fillRect(l.x + 2 + ox, l.y, l.w - 4, 4);
+      }
+    }
+
+    // 4. Mushroom Bouncers (with 1.15x boost)
+    for (const m of state.mushrooms) {
+      if (m.x + m.w < viewMinX || m.x > viewMaxX) continue;
+      const sq = m.squash;
+      const mw = T * SPRITE_BOOST * (1 + sq * 0.25);
+      const mh = T * 0.92 * SPRITE_BOOST * (1 - sq * 0.28);
+      const mx = m.x + T/2 - mw/2;
+      const my = m.y + T - mh + 2;
+      if (sprites.props && sprites.props.mushroom) {
+        ctx.drawImage(sprites.props.mushroom, mx, my, mw, mh);
+      } else {
+        ctx.fillStyle = '#f2dec0';
+        ctx.fillRect(mx + mw*0.32, my + mh*0.45, mw*0.36, mh*0.55);
+        ctx.fillStyle = '#b84826';
+        ctx.beginPath(); ctx.ellipse(mx + mw/2, my + mh*0.45, mw*0.5, mh*0.42, 0, Math.PI, 0); ctx.fill();
+      }
+    }
+
+    // 5. Static Spikes
+    for (const s of state.spikes) {
+      if (s.x + s.w < viewMinX || s.x > viewMaxX) continue;
+      if (sprites.props && sprites.props.spikes) {
+        ctx.drawImage(sprites.props.spikes, s.x - 4, s.y - 4, s.w + 8, s.h + 6);
+      } else {
+        ctx.fillStyle = '#3d251b';
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y + s.h); ctx.lineTo(s.x + s.w/2, s.y); ctx.lineTo(s.x + s.w, s.y + s.h);
+        ctx.fill();
+      }
+    }
+
+    // 6. Ambush Pop-up Spikes
+    for (const a of state.ambush) {
+      if (a.x + a.w < viewMinX || a.x > viewMaxX) continue;
+      if (a.pop <= 0.02) {
+        // Subtle crack hint on ground
+        ctx.fillStyle = '#2d1a11';
+        ctx.fillRect(a.x + 4, a.y + a.h - 3, a.w - 8, 3);
+        continue;
+      }
+      const h = (a.h + 6) * a.pop;
+      if (sprites.props && sprites.props.spikes) {
+        ctx.drawImage(sprites.props.spikes, a.x - 4, a.y + a.h - h + 2, a.w + 8, h);
+      } else {
+        ctx.fillStyle = '#52221a';
+        ctx.fillRect(a.x, a.y + a.h - h, a.w, h);
+      }
+    }
+
+    // 7. Patrolling Vine Saws
+    for (const w of state.saws) {
+      const sx = w.x ?? w.cx, sy = w.y ?? w.cy;
+      if (sx + w.r * 2 < viewMinX || sx - w.r * 2 > viewMaxX) continue;
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.rotate(w.angle);
+      const sz = w.r * 2.35;
+      if (sprites.props && sprites.props.saw) {
+        ctx.drawImage(sprites.props.saw, -sz/2, -sz/2, sz, sz);
+      } else {
+        ctx.fillStyle = '#3b241c';
+        ctx.beginPath(); ctx.arc(0, 0, w.r, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // 7.5. Falling Pine Cones & Icicles (invisible while waiting overhead — drop as a surprise!)
+    for (const k of state.falling) {
+      if (k.state !== 'falling' || k.x < viewMinX || k.x > viewMaxX) continue;
+      ctx.save();
+      ctx.translate(k.x, k.y);
+      if (k.kind === 'icicle') {
+        ctx.fillStyle = '#d8f8ff';
+        ctx.beginPath();
+        ctx.moveTo(-7, -10); ctx.lineTo(7, -10); ctx.lineTo(0, 14); ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(-3, -10); ctx.lineTo(1, -10); ctx.lineTo(-1, 8); ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#2d5773';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(-7, -10); ctx.lineTo(7, -10); ctx.lineTo(0, 14); ctx.closePath();
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#6b3e1f';
+        ctx.beginPath(); ctx.ellipse(0, 0, 8, 11, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#2b180e';
+        ctx.lineWidth = 1.6;
+        ctx.stroke();
+        ctx.fillStyle = '#a36535';
+        ctx.fillRect(-5, -6, 4, 3); ctx.fillRect(1, -6, 4, 3);
+        ctx.fillRect(-6, -1, 5, 3); ctx.fillRect(1, -1, 5, 3);
+        ctx.fillRect(-4, 4, 4, 3);  ctx.fillRect(0, 4, 4, 3);
+      }
+      ctx.restore();
+    }
+
+    // 7.8. Cozy Wooden Signposts with ultimaeblan
+    for (const sg of state.signs) {
+      if (sg.x < viewMinX - 50 || sg.x > viewMaxX + 50) continue;
+      const isPickup = sg.style === 'pickup';
+      const bw = isPickup ? 74 : 68;
+      const bh = 24;
+      const bx = Math.round(sg.x - bw / 2);
+      const by = Math.round(sg.y - 36);
+      // Wooden post
+      ctx.fillStyle = '#4a2b17';
+      ctx.fillRect(Math.round(sg.x) - 3, by + bh - 2, 6, 16);
+      // Wooden board
+      ctx.fillStyle = isPickup ? '#7a4824' : '#633b1f';
+      ctx.fillRect(bx, by, bw, bh);
+      ctx.strokeStyle = isPickup ? '#f5b942' : '#2b180e';
+      ctx.lineWidth = 1.6;
+      ctx.strokeRect(bx, by, bw, bh);
+      // Crisp readable label
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffe7bd';
+      ctx.font = 'bold 6.5px sans-serif';
+      ctx.fillText(sg.line1, sg.x, by + 9.5);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = 'bold 7.5px sans-serif';
+      ctx.fillText(sg.line2, sg.x, by + 19);
+      ctx.textAlign = 'left';
+    }
+
+    // 7.9. Visible Delivery Package at Start Pickup Point
+    if (state.pickup && !state.pickup.collected) {
+      const pk = state.pickup;
+      const bob = Math.sin(state.time * 4.5) * 3;
+      const px = pk.x, py = pk.y + bob;
+      // Pickup mat on ground
+      ctx.fillStyle = '#6fa843';
+      ctx.fillRect(px - 15, pk.y + 11, 30, 3);
+      ctx.drawImage(foodGlowCanvas, px - 22, py - 22, 44, 44);
+      const sz = 28;
+      if (sprites.bag) {
+        const sp = sprites.bag;
+        const ratio = sp.width / sp.height;
+        const dw = ratio >= 1 ? sz : sz * ratio;
+        const dh = ratio >= 1 ? sz / ratio : sz;
+        ctx.drawImage(sp, px - dw/2, py - dh/2, dw, dh);
+      } else {
+        ctx.fillStyle = '#c9935b';
+        ctx.fillRect(px - 10, py - 11, 20, 22);
+        ctx.strokeStyle = '#3b2212'; ctx.lineWidth = 1.8;
+        ctx.strokeRect(px - 10, py - 11, 20, 22);
+        ctx.fillStyle = '#d9483b';
+        ctx.fillRect(px - 10, py - 2, 20, 4);
+        ctx.fillRect(px - 2, py - 11, 4, 22);
+      }
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#fff3b0';
+      ctx.font = 'bold 7.5px sans-serif';
+      ctx.fillText('▼ ЗАБЕРИ', px, py - 18);
+      ctx.textAlign = 'left';
+    }
+
+    // 8. Finish Signpost + Delivery Drop Mat & Clean Overhead Banner
+    if (state.finish) {
+      const fi = state.finish;
+      // Cozy delivery drop mat
+      ctx.fillStyle = '#c45b28';
+      ctx.fillRect(fi.x - 6, fi.y + fi.h - 4, fi.w + 12, 4);
+      ctx.fillStyle = '#ffd166';
+      ctx.fillRect(fi.x - 2, fi.y + fi.h - 4, fi.w + 4, 2);
+      if (sprites.props && sprites.props.sign) {
+        ctx.drawImage(sprites.props.sign, fi.x - 6, fi.y - 6, fi.w + 14, fi.h + 8);
+      } else {
+        ctx.fillStyle = '#754828';
+        ctx.fillRect(fi.x + 14, fi.y + 12, 8, fi.h - 12);
+        ctx.fillRect(fi.x, fi.y + 6, fi.w, 18);
+      }
+      // Clean overhead client banner (no overlapping ground signs)
+      const banX = fi.x + fi.w / 2, banY = fi.y - 16 + Math.sin(state.time * 3) * 2;
+      ctx.fillStyle = 'rgba(44, 27, 18, 0.90)';
+      ctx.fillRect(banX - 48, banY - 14, 96, 17);
+      ctx.strokeStyle = '#f5b942';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(banX - 48, banY - 14, 96, 17);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffdfa8';
+      ctx.font = 'bold 7.5px sans-serif';
+      ctx.fillText('📦 ЗАКАЗ: ultimaeblan', banX, banY - 2.5);
+      ctx.textAlign = 'left';
+    }
+
+    // 8.2. Dropped Delivery Package Sprite (during finish cinematic & win screen)
+    if (state.delivering) {
+      const dv = state.delivering;
+      const bounce = dv.landed ? Math.max(0, Math.sin((dv.timer - 0.42) * 14) * Math.exp(-(dv.timer - 0.42) * 5) * 6) : 0;
+      const bx = dv.bagX, by = dv.bagY - bounce;
+      ctx.drawImage(foodGlowCanvas, bx - 20, by - 20, 40, 40);
+      const sz = 28;
+      if (sprites.bag) {
+        const sp = sprites.bag;
+        const ratio = sp.width / sp.height;
+        const dw = ratio >= 1 ? sz : sz * ratio;
+        const dh = ratio >= 1 ? sz / ratio : sz;
+        ctx.drawImage(sp, bx - dw/2, by - dh/2, dw, dh);
+      } else {
+        // Clean kraft delivery parcel fallback
+        ctx.fillStyle = '#c9935b';
+        ctx.fillRect(bx - 10, by - 11, 20, 22);
+        ctx.strokeStyle = '#3b2212'; ctx.lineWidth = 1.8;
+        ctx.strokeRect(bx - 10, by - 11, 20, 22);
+        ctx.fillStyle = '#d9483b';
+        ctx.fillRect(bx - 10, by - 2, 20, 4);
+        ctx.fillRect(bx - 2, by - 11, 4, 22);
+      }
+      if (dv.landed) {
+        const lift = Math.min(22, (dv.timer - 0.42) * 44);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#d8f5be';
+        ctx.font = 'bold 9px sans-serif';
+        ctx.fillText('📦 ДОСТАВЛЕНО!', bx, by - 16 - lift);
+        ctx.textAlign = 'left';
+      }
+    }
+
+    // 8.5. Dewdrop Dash Crystals
+    for (const d of state.dews) {
+      if (d.x < viewMinX || d.x > viewMaxX) continue;
+      const bob = Math.sin(state.time * 4.5 + d.bob) * 3.5;
+      if (d.cooldown > 0) {
+        ctx.save();
+        ctx.strokeStyle = 'rgba(130, 235, 255, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.arc(d.x, d.y + bob, 9, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      ctx.drawImage(dewGlowCanvas, d.x - 20, d.y + bob - 20);
+      const sz = 24 * SPRITE_BOOST;
+      if (sprites.props && sprites.props.dew) {
+        const sp = sprites.props.dew;
+        const ratio = sp.width / sp.height;
+        const dw = ratio >= 1 ? sz : sz * ratio;
+        const dh = ratio >= 1 ? sz / ratio : sz;
+        ctx.drawImage(sp, d.x - dw/2, d.y + bob - dh/2, dw, dh);
+      } else {
+        ctx.fillStyle = '#7ce8ff';
+        ctx.beginPath(); ctx.arc(d.x, d.y + bob, 8, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // 9. Food & Drink Collectibles (with 1.15x boost + cached soft warm glow)
+    for (const f of state.foods) {
+      if (f.collected || f.x < viewMinX || f.x > viewMaxX) continue;
+      const bob = Math.sin(state.time * 4 + f.bob) * 3.5;
+      ctx.drawImage(foodGlowCanvas, f.x - 18, f.y + bob - 18);
+
+      const sz = 25 * SPRITE_BOOST;
+      if (sprites.food && sprites.food[f.kind]) {
+        const sp = sprites.food[f.kind];
+        const ratio = sp.width / sp.height;
+        const dw = ratio >= 1 ? sz : sz * ratio;
+        const dh = ratio >= 1 ? sz / ratio : sz;
+        ctx.drawImage(sp, f.x - dw/2, f.y + bob - dh/2, dw, dh);
+      } else {
+        ctx.fillStyle = '#f5b942';
+        ctx.beginPath(); ctx.arc(f.x, f.y + bob, 9, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+
+    // 10. Fox Courier Player (foot-aligned + 1.15x visual boost)
+    if (player.deadTimer <= 0) {
+      drawFox();
+    }
+
+    // 11. Particles
+    for (const p of state.particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  function drawFox() {
+    const skin = getSkin();
+    const cx = player.x + player.w / 2;
+    const footY = player.y + player.h;
+
+    ctx.save();
+    ctx.translate(cx, footY);
+    if (state.noclip) {
+      ctx.drawImage(dewGlowCanvas, -22, -34, 44, 44);
+      ctx.globalAlpha = 0.68;
+    }
+    ctx.scale(player.facing * player.squashX, player.squashY);
+
+    const foxFrames = getFoxFrames(skin.id);
+    if (foxFrames && foxFrames.length === 6) {
+      let frame = 0; // idle
+      if (player.dashTimer > 0) frame = 5;
+      else if (!player.onGround) frame = player.vy < 0 ? 3 : 4;
+      else if (Math.abs(player.vx) > 20) frame = (Math.floor(player.animTime) % 2 === 0) ? 1 : 2;
+
+      const sp = foxFrames[frame];
+      // Uniform pixel scale anchored to idle frame height so the fox stays the exact same size in jump/fall/dash
+      const pxScale = (31 * SPRITE_BOOST) / foxFrames[0].height;
+      const drawW = sp.width * pxScale;
+      const drawH = sp.height * pxScale;
+      const footOffset = (frame === 3 || frame === 4) ? 5 : 2;
+      ctx.drawImage(sp, -drawW / 2, -drawH + footOffset, drawW, drawH);
+    } else {
+      // Fallback cozy fox with yellow courier backpack
+      ctx.fillStyle = '#e07a38';
+      ctx.fillRect(-11, -22, 22, 20);
+      ctx.fillStyle = '#f5b942';
+      ctx.fillRect(-9, -26, 11, 11);
+      ctx.fillStyle = '#2b1910';
+      ctx.fillRect(5, -18, 3, 3);
+    }
+    ctx.restore();
+  }
+
+  function render() {
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    drawBackground();
+    if (state.screen === 'playing' || state.screen === 'win') {
+      drawWorld();
+    }
+    ctx.restore();
+  }
+
+  // --- Main RAF Loop ---
+  let lastTs = performance.now();
+  function loop(ts) {
+    const dt = Math.min(0.033, (ts - lastTs) / 1000);
+    lastTs = ts;
+    const isPortrait = window.innerHeight > window.innerWidth;
+    state.paused = isPortrait;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // --- UI & Menus ---
+  const hud = document.getElementById('hud');
+  const controls = document.getElementById('controls');
+  const menuOverlay = document.getElementById('menuOverlay');
+  const winOverlay = document.getElementById('winOverlay');
+
+  function showMenu(sub = 'main') {
+    resetKeys();
+    state.screen = 'menu';
+    hud.classList.add('hidden');
+    controls.classList.add('hidden');
+    winOverlay.classList.add('hidden');
+    menuOverlay.classList.remove('hidden');
+
+    document.getElementById('menuOrders').textContent = save.orders;
+    document.getElementById('infBestSub').textContent = `Рекорд: ${save.bestDist} м • ${save.bestRooms} комнат`;
+    document.getElementById('skinCurrentSub').textContent = getSkin().name;
+
+    ['viewMain','viewLevels','viewSkins','viewHelp','viewAudio'].forEach(id => document.getElementById(id).classList.add('hidden'));
+    if (sub === 'main') document.getElementById('viewMain').classList.remove('hidden');
+    if (sub === 'levels') { renderLevels(); document.getElementById('viewLevels').classList.remove('hidden'); }
+    if (sub === 'skins') { renderSkins(); document.getElementById('viewSkins').classList.remove('hidden'); }
+    if (sub === 'help') document.getElementById('viewHelp').classList.remove('hidden');
+    if (sub === 'audio') { syncToggles(); document.getElementById('viewAudio').classList.remove('hidden'); }
+  }
+
+  // --- Fullscreen Controller (Android Chrome / Desktop / Telegram WebApp) ---
+  const btnFsMenu = document.getElementById('btnFsMenu');
+  const btnFsHud = document.getElementById('btnFsHud');
+
+  function isFullscreen() {
+    return !!(
+      document.fullscreenElement ||
+      document.webkitFullscreenElement ||
+      document.mozFullScreenElement ||
+      (tg && tg.isFullscreen)
+    );
+  }
+
+  function syncFullscreenUI() {
+    const fs = isFullscreen();
+    if (btnFsMenu) {
+      btnFsMenu.textContent = fs ? '🗗 Свернуть' : '⛶ Экран';
+      btnFsMenu.classList.toggle('off', !fs);
+    }
+    if (btnFsHud) {
+      btnFsHud.textContent = fs ? '🗗' : '⛶';
+      btnFsHud.title = fs ? 'Выйти из полного экрана (F)' : 'На весь экран (F)';
+    }
+  }
+
+  function toggleFullscreen() {
+    haptic('light');
+    if (isFullscreen()) {
+      if (tg && typeof tg.exitFullscreen === 'function' && tg.isFullscreen) {
+        try { tg.exitFullscreen(); } catch (_) {}
+      }
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
+      if (exitFn) {
+        try {
+          const p = exitFn.call(document);
+          if (p && p.catch) p.catch(() => {});
+        } catch (_) {}
+      }
+      setTimeout(syncFullscreenUI, 120);
+      return;
+    }
+
+    if (tg && typeof tg.requestFullscreen === 'function') {
+      try { tg.requestFullscreen(); } catch (_) {}
+    }
+    const el = document.documentElement;
+    const reqFn = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+    if (reqFn) {
+      try {
+        const p = reqFn === el.requestFullscreen
+          ? reqFn.call(el, { navigationUI: 'hide' })
+          : reqFn.call(el);
+        if (p && p.then) {
+          p.then(() => {
+            try {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {});
+              }
+            } catch (_) {}
+            resize();
+            syncFullscreenUI();
+          }).catch(() => {
+            try { el.requestFullscreen(); } catch (_) {}
+          });
+        }
+      } catch (_) {}
+    } else {
+      showToast('Полный экран не поддерживается браузером');
+    }
+    setTimeout(syncFullscreenUI, 150);
+  }
+
+  if (btnFsMenu) btnFsMenu.onclick = toggleFullscreen;
+  if (btnFsHud) btnFsHud.onclick = toggleFullscreen;
+  document.addEventListener('fullscreenchange', () => { resize(); syncFullscreenUI(); });
+  document.addEventListener('webkitfullscreenchange', () => { resize(); syncFullscreenUI(); });
+  syncFullscreenUI();
+
+  // --- Secret No-Clip Combo: ◀ ▶ ◀ ▶ + 💨 (Left, Right, Left, Right, Dash) ---
+  const btnNoclip = document.getElementById('btnNoclip');
+  const devToast = document.getElementById('devToast');
+  const tDashEl = document.getElementById('tDash');
+  const tJumpEl = document.getElementById('tJump');
+  let toastTimer = null;
+
+  function showToast(msg) {
+    devToast.textContent = msg;
+    devToast.classList.remove('hidden');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => devToast.classList.add('hidden'), 2000);
+  }
+
+  function syncNoclipUI() {
+    btnNoclip.classList.toggle('hidden', !state.devUnlocked);
+    btnNoclip.classList.toggle('noclip-on', state.noclip);
+    if (state.noclip) {
+      tDashEl.innerHTML = '▼<span>ВНИЗ</span>';
+      tJumpEl.innerHTML = '▲<span>ВВЕРХ</span>';
+    } else {
+      tDashEl.innerHTML = '💨<span>РЫВОК</span>';
+      tJumpEl.innerHTML = '🍃<span>ПРЫЖОК</span>';
+    }
+  }
+
+  function toggleNoclip() {
+    if (state.screen !== 'playing' || state.delivering) return;
+    state.devUnlocked = true;
+    state.noclip = !state.noclip;
+    if (state.noclip) {
+      state.usedNoclip = true;
+      player.deadTimer = 0;
+      player.vx = 0;
+      player.vy = 0;
+      playSfx('dew');
+      showToast('👻 No-Clip ВКЛ');
+    } else {
+      playSfx('jump');
+      showToast('🦊 No-Clip ВЫКЛ');
+    }
+    haptic('medium');
+    syncNoclipUI();
+  }
+
+  const SECRET_COMBO = ['L', 'R', 'L', 'R', 'D'];
+  let comboBuf = [];
+  let lastComboTs = 0;
+
+  function recordSecretInput(code) {
+    if (state.screen !== 'playing' || state.delivering) return;
+    const now = performance.now();
+    if (now - lastComboTs > 3200) comboBuf = [];
+    lastComboTs = now;
+    comboBuf.push(code);
+    if (comboBuf.length > SECRET_COMBO.length) comboBuf.shift();
+    if (comboBuf.length === SECRET_COMBO.length && comboBuf.every((v, i) => v === SECRET_COMBO[i])) {
+      comboBuf = [];
+      toggleNoclip();
+    }
+  }
+
+  btnNoclip.onclick = () => toggleNoclip();
+
+  function showPlayUI() {
+    syncBgm();
+    syncNoclipUI();
+    syncFullscreenUI();
+    menuOverlay.classList.add('hidden');
+    winOverlay.classList.add('hidden');
+    hud.classList.remove('hidden');
+    controls.classList.remove('hidden');
+    updateHud();
+  }
+
+  const hudEls = {
+    dash: document.getElementById('hudDash'),
+    pkg: document.getElementById('hudPkg'),
+    mode: document.getElementById('hudModeLabel'),
+    food: document.getElementById('hudFood'),
+    primary: document.getElementById('hudPrimary'),
+    secondary: document.getElementById('hudSecondary')
+  };
+  const hudCache = { canDash: null, pkg: '', mode: '', food: '', primary: '', secondary: '' };
+
+  function updateHud() {
+    if (hudCache.canDash !== player.canDash) {
+      hudCache.canDash = player.canDash;
+      hudEls.dash.classList.toggle('cd', !player.canDash);
+    }
+    const pkgKey = state.mode === 'speedrun' ? (state.hasPackage ? '1' : '0') : 'h';
+    if (hudCache.pkg !== pkgKey) {
+      hudCache.pkg = pkgKey;
+      hudEls.pkg.classList.toggle('hidden', pkgKey === 'h');
+      hudEls.pkg.classList.toggle('cd', pkgKey === '0');
+      hudEls.pkg.textContent = pkgKey === '1' ? '📦 В пути' : '📦 Забрать';
+    }
+    const foodStr = String(state.runFood);
+    if (hudCache.food !== foodStr) {
+      hudCache.food = foodStr;
+      hudEls.food.lastElementChild.textContent = foodStr;
+    }
+    let modeStr, primLabel, primVal, secVal;
+    if (state.mode === 'speedrun') {
+      const lvl = SPEEDRUN_LEVELS[state.levelIndex];
+      const best = save.bestTimes[lvl.id];
+      modeStr = `⏱️ ${lvl.name}`;
+      const liveM = getMedalForTime(lvl, state.runTime);
+      const mIcon = liveM === 'gold' ? '🥇 ' : liveM === 'silver' ? '🥈 ' : liveM === 'bronze' ? '🥉 ' : '📦 ';
+      primLabel = mIcon;
+      primVal = state.runTime.toFixed(2) + 'с';
+      secVal = best !== undefined ? best.toFixed(2) + 'с' : '—';
+    } else {
+      modeStr = '🌲 Бесконечный лес';
+      primLabel = 'Дистанция ';
+      primVal = state.maxDist + ' м';
+      secVal = save.bestDist + ' м';
+    }
+    if (hudCache.mode !== modeStr) {
+      hudCache.mode = modeStr;
+      hudEls.mode.textContent = modeStr;
+      hudEls.primary.firstChild.nodeValue = primLabel;
+    }
+    if (hudCache.primary !== primVal) {
+      hudCache.primary = primVal;
+      hudEls.primary.lastElementChild.textContent = primVal;
+    }
+    if (hudCache.secondary !== secVal) {
+      hudCache.secondary = secVal;
+      hudEls.secondary.lastElementChild.textContent = secVal;
+    }
+  }
+
+  function renderLevels() {
+    const el = document.getElementById('levelList');
+    const bar = document.getElementById('medalBar');
+    el.innerHTML = '';
+    let golds = 0, silvers = 0, bronzes = 0;
+    SPEEDRUN_LEVELS.forEach((lvl, idx) => {
+      const best = save.bestTimes[lvl.id];
+      const m = getMedalForTime(lvl, best);
+      if (m === 'gold') golds++;
+      else if (m === 'silver') silvers++;
+      else if (m === 'bronze') bronzes++;
+      const mEmoji = m === 'gold' ? '🥇' : m === 'silver' ? '🥈' : m === 'bronze' ? '🥉' : '⏱️';
+      const card = document.createElement('div');
+      card.className = 'card';
+      card.innerHTML = `
+        <div class="card-title">${lvl.name}</div>
+        <div class="card-sub">${lvl.desc}</div>
+        <div class="card-medals">🥇${lvl.medals.gold}с • 🥈${lvl.medals.silver}с • 🥉${lvl.medals.bronze}с</div>
+        <div class="card-foot">${mEmoji} ${best !== undefined ? best.toFixed(2) + 'с' : 'Не пройден'}</div>
+      `;
+      card.onclick = () => startSpeedrun(idx);
+      el.appendChild(card);
+    });
+    if (bar) {
+      bar.innerHTML = `<span>📦 Трассы доставки ultimaeblan</span><span>🥇 ${golds}/${SPEEDRUN_LEVELS.length} • 🥈 ${silvers} • 🥉 ${bronzes}</span>`;
+    }
+  }
+
+  function renderSkins() {
+    const el = document.getElementById('skinList');
+    el.innerHTML = '';
+    SKINS.forEach(sk => {
+      const unlocked = save.unlockedSkins.includes(sk.id);
+      const selected = save.skin === sk.id;
+      const card = document.createElement('div');
+      card.className = 'card' + (selected ? ' selected' : '') + (!unlocked ? ' locked' : '');
+      card.innerHTML = `
+        <div class="card-title">${sk.name}</div>
+        <div class="card-sub">${sk.desc}</div>
+        <div class="card-foot">${selected ? '✅ Выбран' : unlocked ? 'Надеть' : `🔒 ${sk.cost} 🍔`}</div>
+      `;
+      card.onclick = () => {
+        if (unlocked) {
+          save.skin = sk.id;
+          persist();
+          haptic('light');
+          renderSkins();
+        } else if (save.orders >= sk.cost) {
+          save.orders -= sk.cost;
+          save.unlockedSkins.push(sk.id);
+          save.skin = sk.id;
+          persist();
+          playSfx('collect');
+          haptic('success');
+          document.getElementById('menuOrders').textContent = save.orders;
+          renderSkins();
+        } else {
+          haptic('error');
+        }
+      };
+      el.appendChild(card);
+    });
+  }
+
+  // Menu buttons
+  document.getElementById('goSpeedrun').onclick = () => showMenu('levels');
+  document.getElementById('goInfinite').onclick = () => startInfinite();
+  document.getElementById('goSkins').onclick = () => showMenu('skins');
+  document.getElementById('goHelp').onclick = () => showMenu('help');
+  document.querySelectorAll('[data-back]').forEach(b => b.onclick = () => showMenu('main'));
+
+  document.getElementById('btnMenu').onclick = () => showMenu('main');
+  document.getElementById('btnRestart').onclick = () => restartRun();
+  document.getElementById('btnWinMenu').onclick = () => showMenu('main');
+  document.getElementById('btnWinRetry').onclick = () => startSpeedrun(state.levelIndex);
+  document.getElementById('btnWinNext').onclick = () => startSpeedrun(Math.min(SPEEDRUN_LEVELS.length - 1, state.levelIndex + 1));
+
+  const btnSound = document.getElementById('btnSound');
+  const btnHaptic = document.getElementById('btnHaptic');
+  const btnMusicToggle = document.getElementById('btnMusicToggle');
+  const btnSfxToggle = document.getElementById('btnSfxToggle');
+  const rngMusic = document.getElementById('rngMusic');
+  const rngSfx = document.getElementById('rngSfx');
+  const lblMusicPct = document.getElementById('lblMusicPct');
+  const lblSfxPct = document.getElementById('lblSfxPct');
+  const btnTrackPrev = document.getElementById('btnTrackPrev');
+  const btnTrackNext = document.getElementById('btnTrackNext');
+  const lblTrackCounter = document.getElementById('lblTrackCounter');
+  const lblTrackName = document.getElementById('lblTrackName');
+
+  function syncTrackUI() {
+    const total = BGM_TRACKS.length;
+    const cur = BGM_TRACKS[save.trackIdx] || BGM_TRACKS[0];
+    lblTrackCounter.textContent = `Трек ${save.trackIdx + 1} / ${total}`;
+    lblTrackName.textContent = cur ? cur.name : '—';
+    const single = total <= 1;
+    btnTrackPrev.disabled = single;
+    btnTrackNext.disabled = single;
+  }
+
+  function syncToggles() {
+    syncTrackUI();
+    const anyAudio = (save.musicOn && save.musicVol > 0.001) || (save.sfxOn && save.sfxVol > 0.001);
+    btnSound.classList.toggle('off', !anyAudio);
+    btnSound.textContent = anyAudio ? '🔊 Звук' : '🔇 Звук';
+    btnHaptic.classList.toggle('off', !save.haptic);
+    btnHaptic.textContent = save.haptic ? '📳 Вибро' : '📴 Вибро';
+
+    const mPct = Math.round(save.musicVol * 100);
+    const sPct = Math.round(save.sfxVol * 100);
+    btnMusicToggle.classList.toggle('off', !save.musicOn || mPct === 0);
+    btnMusicToggle.textContent = (save.musicOn && mPct > 0) ? '🎵 Музыка' : '🔇 Музыка';
+    btnSfxToggle.classList.toggle('off', !save.sfxOn || sPct === 0);
+    btnSfxToggle.textContent = (save.sfxOn && sPct > 0) ? '🔊 Эффекты' : '🔇 Эффекты';
+    rngMusic.value = mPct;
+    rngSfx.value = sPct;
+    lblMusicPct.textContent = mPct + '%';
+    lblSfxPct.textContent = sPct + '%';
+  }
+
+  btnSound.onclick = () => {
+    const isAudioOpen = !document.getElementById('viewAudio').classList.contains('hidden');
+    showMenu(isAudioOpen ? 'main' : 'audio');
+  };
+  btnHaptic.onclick = () => { save.haptic = !save.haptic; persist(); syncToggles(); haptic('light'); };
+
+  btnMusicToggle.onclick = () => {
+    save.musicOn = !save.musicOn;
+    if (save.musicOn && save.musicVol <= 0.01) save.musicVol = 0.89;
+    persist(); syncToggles(); syncBgm();
+  };
+  btnSfxToggle.onclick = () => {
+    save.sfxOn = !save.sfxOn;
+    if (save.sfxOn && save.sfxVol <= 0.01) save.sfxVol = 0.85;
+    persist(); syncToggles();
+    if (save.sfxOn) playSfx('collect');
+  };
+  rngMusic.addEventListener('input', () => {
+    save.musicVol = Number(rngMusic.value) / 100;
+    save.musicOn = save.musicVol > 0;
+    persist(); syncToggles(); syncBgm();
+  });
+  rngSfx.addEventListener('input', () => {
+    save.sfxVol = Number(rngSfx.value) / 100;
+    save.sfxOn = save.sfxVol > 0;
+    persist(); syncToggles();
+  });
+  rngSfx.addEventListener('change', () => {
+    if (save.sfxOn && save.sfxVol > 0) playSfx('collect');
+  });
+  btnTrackPrev.onclick = () => { unlockAudio(); setTrack(save.trackIdx - 1, true); haptic('light'); };
+  btnTrackNext.onclick = () => { unlockAudio(); setTrack(save.trackIdx + 1, true); haptic('light'); };
+  syncToggles();
+
+  // Keyboard Controls
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') { keys.left = true; recordSecretInput('L'); }
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') { keys.right = true; recordSecretInput('R'); }
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = true;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') { keys.jump = true; keys.jumpJust = true; }
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX' || e.code === 'KeyK') {
+      keys.dashJust = true;
+      keys.boost = true;
+      recordSecretInput('D');
+    }
+    if (e.code === 'KeyF') toggleFullscreen();
+    if (e.code === 'KeyR' && state.screen === 'playing') restartRun();
+    if (e.code === 'Escape' && state.screen === 'playing') showMenu('main');
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code === 'ArrowLeft' || e.code === 'KeyA') keys.left = false;
+    if (e.code === 'ArrowRight' || e.code === 'KeyD') keys.right = false;
+    if (e.code === 'ArrowDown' || e.code === 'KeyS') keys.down = false;
+    if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') keys.jump = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'KeyX' || e.code === 'KeyK') keys.boost = false;
+  });
+
+  window.addEventListener('blur', resetKeys);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) resetKeys(); syncBgm(); });
+
+  // Multi-touch Controls (pointer capture + smooth left/right thumb sliding)
+  const dpad = document.getElementById('dpad');
+  const btnLeft = document.getElementById('tLeft');
+  const btnRight = document.getElementById('tRight');
+  let dpadPointerId = null;
+
+  function updateDpadFromX(clientX, isFreshTap = false) {
+    const rect = dpad.getBoundingClientRect();
+    const mid = rect.left + rect.width / 2;
+    const goLeft = clientX < mid;
+    const changed = (goLeft && !keys.left) || (!goLeft && !keys.right);
+    keys.left = goLeft;
+    keys.right = !goLeft;
+    btnLeft.classList.toggle('active', goLeft);
+    btnRight.classList.toggle('active', !goLeft);
+    if (isFreshTap || changed) {
+      recordSecretInput(goLeft ? 'L' : 'R');
+    }
+  }
+
+  function releaseDpad(e) {
+    if (dpadPointerId !== null && e.pointerId !== dpadPointerId) return;
+    dpadPointerId = null;
+    keys.left = false;
+    keys.right = false;
+    btnLeft.classList.remove('active');
+    btnRight.classList.remove('active');
+  }
+
+  dpad.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    dpadPointerId = e.pointerId;
+    try { dpad.setPointerCapture(e.pointerId); } catch (_) {}
+    updateDpadFromX(e.clientX, true);
+  });
+  dpad.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== dpadPointerId) return;
+    e.preventDefault();
+    updateDpadFromX(e.clientX);
+  });
+  dpad.addEventListener('pointerup', releaseDpad);
+  dpad.addEventListener('pointercancel', releaseDpad);
+
+  function bindTouch(id, onDown, onUp) {
+    const el = document.getElementById(id);
+    let activePid = null;
+    const down = (e) => {
+      e.preventDefault();
+      activePid = e.pointerId;
+      try { el.setPointerCapture(e.pointerId); } catch (_) {}
+      el.classList.add('active');
+      onDown();
+    };
+    const up = (e) => {
+      if (activePid !== null && e.pointerId !== activePid) return;
+      e.preventDefault();
+      activePid = null;
+      el.classList.remove('active');
+      if (onUp) onUp();
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+  }
+  bindTouch('tJump', () => { keys.jump = true; keys.jumpJust = true; }, () => { keys.jump = false; });
+  bindTouch('tDash', () => { keys.dashJust = true; keys.dashHold = true; recordSecretInput('D'); }, () => { keys.dashHold = false; });
+
+  showMenu('main');
+})();
+</script>
+</body>
+</html>

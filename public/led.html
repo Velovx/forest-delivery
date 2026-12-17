@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0f0f14">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="LED">
+<title>LED Control by Velov</title>
+
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f0f14'/%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff006e'/%3E%3Cstop offset='50%25' stop-color='%237800ff'/%3E%3Cstop offset='100%25' stop-color='%2300ffb4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='64' cy='58' r='28' fill='none' stroke='url(%23g)' stroke-width='10'/%3E%3Cpath d='M50 92h28M55 104h18' stroke='%23f1f1f5' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f0f14'/%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff006e'/%3E%3Cstop offset='50%25' stop-color='%237800ff'/%3E%3Cstop offset='100%25' stop-color='%2300ffb4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='64' cy='58' r='28' fill='none' stroke='url(%23g)' stroke-width='10'/%3E%3Cpath d='M50 92h28M55 104h18' stroke='%23f1f1f5' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E">
+<link id="pwaManifest" rel="manifest" href="">
+
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 34px 16px 24px;
+    background: #0f0f14; color: #f1f1f5;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 480px; margin-inline: auto;
+    overflow-x: hidden;
+  }
+
+  /* Новогодняя гирлянда */
+  .garland {
+    position: fixed; top: 0; left: 0; right: 0; height: 26px;
+    display: flex; justify-content: space-around; align-items: flex-start;
+    pointer-events: none; z-index: 9999; overflow: hidden;
+  }
+  .garland::before {
+    content: ""; position: absolute; top: 4px; left: 0; right: 0;
+    height: 2px; background: rgba(255,255,255,0.16);
+  }
+  .bulb {
+    width: 9px; height: 13px; border-radius: 50% 50% 60% 60%;
+    margin-top: 5px; animation: blink 2.2s infinite alternate;
+  }
+  .bulb:nth-child(4n+1) { background: #ff4d6d; box-shadow: 0 0 10px #ff4d6d; animation-delay: 0s; }
+  .bulb:nth-child(4n+2) { background: #ffd166; box-shadow: 0 0 10px #ffd166; animation-delay: .5s; }
+  .bulb:nth-child(4n+3) { background: #06d6a0; box-shadow: 0 0 10px #06d6a0; animation-delay: 1s; }
+  .bulb:nth-child(4n+4) { background: #4cc9f0; box-shadow: 0 0 10px #4cc9f0; animation-delay: 1.5s; }
+  @keyframes blink { from { opacity: .35; transform: scale(.92); } to { opacity: 1; transform: scale(1.08); } }
+
+  /* Снег */
+  #snow { position: fixed; inset: 0; pointer-events: none; z-index: 9998; }
+
+  .card {
+    background: #1a1a24; border-radius: 16px; padding: 16px;
+    margin-bottom: 14px; border: 1px solid #2a2a38;
+    position: relative; z-index: 1;
+  }
+  .card-title {
+    font-size: 14px; font-weight: 600; color: #b2b2c2;
+    margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .row { display: flex; gap: 10px; align-items: center; }
+  button {
+    border: none; border-radius: 12px; padding: 11px 14px;
+    font-size: 14px; font-weight: 600; cursor: pointer;
+    background: #2b2b3d; color: #fff; transition: transform 0.1s, background 0.15s;
+  }
+  button:active { transform: scale(0.96); }
+  .btn-primary { background: #6c5ce7; flex: 1; font-size: 15px; }
+  .btn-snow { width: 44px; padding: 11px 0; text-align: center; font-size: 16px; background: #2b2b3d; }
+  .btn-snow.on { background: #263859; box-shadow: 0 0 0 1px #4cc9f0; }
+  .btn-on { background: #00b894; flex: 1; font-size: 15px; }
+  .btn-off { background: #d63031; flex: 1; font-size: 15px; }
+  .btn-active { background: #6c5ce7 !important; box-shadow: 0 0 0 1px #a29bfe; }
+  .status { font-size: 13px; color: #8e8ea0; margin-top: 8px; }
+  .status.ok { color: #00b894; }
+
+  .preview-bar {
+    height: 44px; border-radius: 12px; margin-bottom: 14px;
+    border: 1px solid rgba(255,255,255,0.12); transition: background 0.1s;
+  }
+  .text-input {
+    flex: 1; background: #101018; border: 1px solid #323244;
+    border-radius: 12px; padding: 11px 12px; color: #fff;
+    font-size: 15px; outline: none; min-width: 0;
+  }
+  .text-input:focus { border-color: #6c5ce7; }
+  .hex-input { font-family: monospace; text-transform: uppercase; font-size: 16px; }
+
+  .slider-group { margin-top: 12px; }
+  .slider-label {
+    display: flex; justify-content: space-between;
+    font-size: 13px; color: #b2b2c2; margin-bottom: 4px;
+  }
+  input[type="range"] { width: 100%; accent-color: #6c5ce7; height: 28px; margin: 0; }
+  #slR { accent-color: #ff4757; }
+  #slG { accent-color: #2ed573; }
+  #slB { accent-color: #1e90ff; }
+
+  .chip-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .live-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+  }
+  .live-grid-2 {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-top: 8px;
+  }
+  .timer-grid {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
+  }
+  .chip-btn {
+    padding: 10px 6px; font-size: 13px; background: #12121a;
+    border: 1px solid #2c2c3c; border-radius: 10px; text-align: center;
+  }
+  .timer-status { font-size: 13px; color: #00ffb4; font-family: monospace; }
+
+  .save-row { display: flex; gap: 8px; margin-bottom: 12px; }
+  .presets-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px;
+  }
+  .preset {
+    background: #12121a; border: 1px solid #2c2c3c; border-radius: 12px;
+    padding: 8px; position: relative; cursor: pointer;
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+  }
+  .preset:active { transform: scale(0.96); }
+  .preset-dot {
+    width: 100%; height: 32px; border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.14);
+  }
+  .preset-name {
+    font-size: 12px; color: #e2e2f0; width: 100%; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .preset-del {
+    position: absolute; top: -6px; right: -6px;
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #1a1a24; color: #ff6b6b; border: 1px solid #3a3a4a;
+    font-size: 14px; line-height: 20px; text-align: center; display: none;
+  }
+  .editing .preset-del { display: block; }
+
+  details { font-size: 12px; color: #8e8ea0; }
+  summary { cursor: pointer; padding: 4px 0; }
+  #log {
+    margin-top: 8px; background: #0a0a0f; padding: 10px;
+    border-radius: 10px; max-height: 140px; overflow-y: auto;
+    font-family: monospace; font-size: 11px; white-space: pre-wrap;
+  }
+  .mode-btn { font-size: 12px; padding: 6px 10px; margin-top: 8px; }
+</style>
+</head>
+<body>
+
+<div class="garland" id="garland"></div>
+<canvas id="snow"></canvas>
+
+<div class="card">
+  <div class="row">
+    <button id="btnConnect" class="btn-primary">Подключить ленту</button>
+    <button id="btnSnow" class="btn-snow on" title="Снег и гирлянда">❄️</button>
+  </div>
+  <div id="status" class="status">Не подключено</div>
+  <div class="row" style="margin-top: 12px;">
+    <button id="btnOn" class="btn-on">ВКЛ</button>
+    <button id="btnOff" class="btn-off">ВЫКЛ</button>
+  </div>
+</div>
+
+<div class="card">
+  <div id="preview" class="preview-bar" style="background:#FF5500"></div>
+
+  <div class="row">
+    <input id="hexInput" class="text-input hex-input" type="text" value="FF5500" placeholder="FF5500" maxlength="10">
+    <button id="btnApplyHex">Ок</button>
+  </div>
+
+  <div class="slider-group">
+    <div class="slider-label"><span>R (Красный)</span><span id="valR">255</span></div>
+    <input id="slR" type="range" min="0" max="255" value="255">
+  </div>
+  <div class="slider-group">
+    <div class="slider-label"><span>G (Зелёный)</span><span id="valG">85</span></div>
+    <input id="slG" type="range" min="0" max="255" value="85">
+  </div>
+  <div class="slider-group">
+    <div class="slider-label"><span>B (Синий)</span><span id="valB">0</span></div>
+    <input id="slB" type="range" min="0" max="255" value="0">
+  </div>
+  <div class="slider-group">
+    <div class="slider-label"><span>Яркость</span><span id="valBri">50%</span></div>
+    <input id="slBri" type="range" min="1" max="100" value="50">
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">
+    <span>Живые эффекты (с телефона)</span>
+    <span id="jsFxLabel" style="font-size:12px; color:#8e8ea0;">Выкл</span>
+  </div>
+  <div class="live-grid">
+    <button class="chip-btn" data-jsfx="music">🎵 Бит</button>
+    <button class="chip-btn" data-jsfx="candle">🕯️ Свеча</button>
+    <button class="chip-btn" data-jsfx="breath">🌊 Дыхание</button>
+  </div>
+  <div class="live-grid-2">
+    <button class="chip-btn" data-jsfx="ua_step">💙💛 Резкий</button>
+    <button class="chip-btn" data-jsfx="ua_smooth">💙💛 Плавный</button>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">
+    <span>Аппаратные режимы (работают без телефона)</span>
+    <span id="fxLabel" style="font-size:12px; color:#8e8ea0;">Статика</span>
+  </div>
+  <div class="chip-grid" id="fxGrid">
+    <button class="chip-btn" data-fx="0x8a">Радуга</button>
+    <button class="chip-btn" data-fx="0x89">Перелив 3</button>
+    <button class="chip-btn" data-fx="0x93">Неон</button>
+    <button class="chip-btn" data-fx="0x90">Фиолет</button>
+    <button class="chip-btn" data-fx="0x8b">Красный</button>
+    <button class="chip-btn" data-fx="0x8f">Бирюза</button>
+  </div>
+  <div class="slider-group">
+    <div class="slider-label"><span>Скорость чипа</span><span id="valSpeed">40%</span></div>
+    <input id="slSpeed" type="range" min="1" max="100" value="40">
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-title">
+    <span>Аппаратный таймер выключения</span>
+    <span id="timerStatus" class="timer-status">Выкл</span>
+  </div>
+  <div class="timer-grid">
+    <button class="chip-btn" data-min="15">15 м</button>
+    <button class="chip-btn" data-min="30">30 м</button>
+    <button class="chip-btn" data-min="60">1 ч</button>
+    <button class="chip-btn" data-min="120">2 ч</button>
+  </div>
+  <button id="btnCancelTimer" style="width:100%; margin-top:8px; display:none; background:#3a2028; color:#ff8080;">Сбросить таймер в чипе</button>
+</div>
+
+<div class="card" id="presetsCard">
+  <div class="card-title">
+    <span>Пресеты (<span id="presetCount">0</span>/30)</span>
+    <button id="btnEditPresets" style="padding: 6px 10px; font-size: 12px;">Удалить</button>
+  </div>
+  <div class="save-row">
+    <input id="presetNameInput" class="text-input" type="text" placeholder="Название (напр. Чилл)" maxlength="18">
+    <button id="btnSavePreset" style="padding: 10px 14px; font-size: 14px;">+ Сохранить</button>
+  </div>
+  <div id="presetsGrid" class="presets-grid"></div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>Отладка / Протокол</summary>
+    <button id="btnMode" class="mode-btn">Режим байтов: A (0x00)</button>
+    <div id="log"></div>
+  </details>
+</div>
+
+<script>
+// Встроенный PWA-манифест
+(() => {
+  const iconSvg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Crect width='128' height='128' rx='28' fill='%230f0f14'/%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff006e'/%3E%3Cstop offset='50%25' stop-color='%237800ff'/%3E%3Cstop offset='100%25' stop-color='%2300ffb4'/%3E%3C/linearGradient%3E%3C/defs%3E%3Ccircle cx='64' cy='58' r='28' fill='none' stroke='url(%23g)' stroke-width='10'/%3E%3Cpath d='M50 92h28M55 104h18' stroke='%23f1f1f5' stroke-width='8' stroke-linecap='round'/%3E%3C/svg%3E";
+  const manifest = {
+    name: "LED Control", short_name: "LED",
+    start_url: location.href, display: "standalone",
+    background_color: "#0f0f14", theme_color: "#0f0f14",
+    icons: [{ src: iconSvg, sizes: "192x192", type: "image/svg+xml" }]
+  };
+  document.getElementById('pwaManifest').href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+})();
+
+// --- Гирлянда и снег ---
+(() => {
+  const garland = document.getElementById('garland');
+  for (let i = 0; i < 16; i++) {
+    const b = document.createElement('div');
+    b.className = 'bulb';
+    garland.appendChild(b);
+  }
+
+  const canvas = document.getElementById('snow');
+  const ctx = canvas.getContext('2d');
+  const btnSnow = document.getElementById('btnSnow');
+  let snowOn = localStorage.getItem('led_winter_ui') !== '0';
+  let w, h;
+  const resize = () => { w = canvas.width = innerWidth; h = canvas.height = innerHeight; };
+  resize();
+  addEventListener('resize', resize);
+
+  const flakes = Array.from({ length: 34 }, () => ({
+    x: Math.random() * w, y: Math.random() * h,
+    r: Math.random() * 2 + 0.8, s: Math.random() * 0.7 + 0.35,
+    a: Math.random() * Math.PI * 2, o: Math.random() * 0.5 + 0.2
+  }));
+
+  function syncWinterUI() {
+    btnSnow.classList.toggle('on', snowOn);
+    canvas.style.display = snowOn ? 'block' : 'none';
+    garland.style.display = snowOn ? 'flex' : 'none';
+  }
+  syncWinterUI();
+
+  btnSnow.onclick = () => {
+    snowOn = !snowOn;
+    localStorage.setItem('led_winter_ui', snowOn ? '1' : '0');
+    syncWinterUI();
+  };
+
+  (function loop() {
+    if (snowOn) {
+      ctx.clearRect(0, 0, w, h);
+      for (const f of flakes) {
+        f.y += f.s; f.a += 0.012; f.x += Math.sin(f.a) * 0.4;
+        if (f.y > h + 5) { f.y = -5; f.x = Math.random() * w; }
+        if (f.x > w + 5) f.x = -5;
+        if (f.x < -5) f.x = w + 5;
+        ctx.fillStyle = `rgba(255,255,255,${f.o})`;
+        ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    requestAnimationFrame(loop);
+  })();
+})();
+
+const SERVICE_UUID = 0xfff0;
+const CHAR_UUID = 0xfff3;
+const MAX_PRESETS = 30;
+const LAST_DEV_KEY = 'led_last_device_id';
+const PRESETS_KEY = 'led_presets_v3';
+
+let device = null;
+let writeChar = null;
+let modeB = false;
+let isWriting = false;
+let queuedBytes = null;
+
+const defaultPresets = [
+  { hex: 'FF5500', name: 'Янтарь' },
+  { hex: 'FF8728', name: 'Тёплый' },
+  { hex: 'FF3714', name: 'Закат' },
+  { hex: 'FF4818', name: 'Персик' },
+  { hex: 'FFA030', name: 'Лампа' },
+  { hex: 'FF0F00', name: 'Ночник' },
+  { hex: 'FF003C', name: 'Клубника' },
+  { hex: 'FF006E', name: 'Неон' },
+  { hex: 'B432FF', name: 'Сирень' },
+  { hex: '7800FF', name: 'sex' },
+  { hex: '9650FF', name: 'Лаванда' },
+  { hex: '0050FF', name: 'Океан' },
+  { hex: '00B4FF', name: 'Лёд' },
+  { hex: '00FFB4', name: 'Бирюза' },
+  { hex: '00FF5A', name: 'Мята' }
+];
+
+let presets = JSON.parse(localStorage.getItem(PRESETS_KEY) || 'null') || defaultPresets;
+
+const $ = id => document.getElementById(id);
+const logEl = $('log');
+const clamp = v => Math.max(0, Math.min(255, Math.round(v)));
+
+function log(msg) {
+  const t = new Date().toLocaleTimeString();
+  logEl.textContent = `[${t}] ${msg}\n` + logEl.textContent;
+}
+
+function setStatus(text, ok = false) {
+  $('status').textContent = text;
+  $('status').className = 'status' + (ok ? ' ok' : '');
+}
+
+async function connectToDevice(dev) {
+  device = dev;
+  localStorage.setItem(LAST_DEV_KEY, dev.id);
+  dev.ongattserverdisconnected = () => {
+    writeChar = null;
+    stopJsFx();
+    setStatus('Отключено — переподключаюсь...');
+    setTimeout(() => {
+      if (device && !device.gatt.connected) {
+        connectToDevice(device).catch(() => {
+          setStatus('Отключено');
+          $('btnConnect').textContent = 'Подключить ленту';
+        });
+      }
+    }, 1500);
+  };
+  setStatus('Подключение к ' + (dev.name || 'ELK') + '...');
+  const server = await dev.gatt.connect();
+  const service = await server.getPrimaryService(SERVICE_UUID);
+  writeChar = await service.getCharacteristic(CHAR_UUID);
+  setStatus('Подключено: ' + (dev.name || 'ELK-BLEDDM'), true);
+  $('btnConnect').textContent = 'Переподключить';
+  log('Подключено: ' + dev.name);
+}
+
+async function tryAutoConnect() {
+  if (!navigator.bluetooth || !navigator.bluetooth.getDevices) return;
+  try {
+    const devices = await navigator.bluetooth.getDevices();
+    if (!devices.length) return;
+    const lastId = localStorage.getItem(LAST_DEV_KEY);
+    const target = devices.find(d => d.id === lastId) || devices[0];
+    if (!target) return;
+
+    setStatus('Ищу сохранённую ленту...');
+    if (target.watchAdvertisements) {
+      const abort = new AbortController();
+      const timeout = setTimeout(() => abort.abort(), 5000);
+      await new Promise((resolve, reject) => {
+        target.addEventListener('advertisementreceived', () => {
+          clearTimeout(timeout);
+          abort.abort();
+          resolve();
+        }, { once: true });
+        abort.signal.addEventListener('abort', () => reject(new Error('Таймаут поиска')));
+        target.watchAdvertisements({ signal: abort.signal }).catch(reject);
+      });
+    }
+    await connectToDevice(target);
+  } catch (e) {
+    log('Авто-коннект: ' + e.message);
+    setStatus('Нажми «Подключить ленту»');
+  }
+}
+
+async function sendBytes(arr, skipIfBusy = false) {
+  if (!writeChar) return;
+  if (isWriting) {
+    if (!skipIfBusy) queuedBytes = arr;
+    return;
+  }
+  isWriting = true;
+  try {
+    const data = new Uint8Array(arr);
+    if (writeChar.properties.writeWithoutResponse) {
+      await writeChar.writeValueWithoutResponse(data);
+    } else {
+      await writeChar.writeValue(data);
+    }
+  } catch (e) {
+    log('ERR send: ' + e.message);
+  } finally {
+    isWriting = false;
+    if (queuedBytes) {
+      const next = queuedBytes;
+      queuedBytes = null;
+      sendBytes(next);
+    }
+  }
+}
+
+async function sendBytesNow(arr) {
+  if (!writeChar) return;
+  try {
+    const data = new Uint8Array(arr);
+    if (writeChar.properties.writeWithoutResponse) {
+      await writeChar.writeValueWithoutResponse(data);
+    } else {
+      await writeChar.writeValue(data);
+    }
+  } catch (e) {
+    log('ERR: ' + e.message);
+  }
+}
+
+function sendPower(on) {
+  if (!on) stopJsFx();
+  const b1 = modeB ? 0x04 : 0x00;
+  sendBytes(on
+    ? [0x7e, b1, 0x04, 0xf0, 0x00, 0x01, 0xff, 0x00, 0xef]
+    : [0x7e, b1, 0x04, 0x00, 0x00, 0x00, 0xff, 0x00, 0xef]);
+}
+
+function sendColor(r, g, b, skipIfBusy = false) {
+  const rr = clamp(r), gg = clamp(g), bb = clamp(b);
+  const cmd = modeB
+    ? [0x7e, 0x07, 0x05, 0x03, rr, gg, bb, 0x10, 0xef]
+    : [0x7e, 0x00, 0x05, 0x03, rr, gg, bb, 0x00, 0xef];
+  sendBytes(cmd, skipIfBusy);
+}
+
+function sendBrightness(val) {
+  const b1 = modeB ? 0x04 : 0x00;
+  sendBytes([0x7e, b1, 0x01, val, 0x00, 0x00, 0x00, 0x00, 0xef]);
+}
+
+// --- Живые эффекты (JS -> BLE) ---
+let jsFxMode = null;
+let jsFxTimer = null;
+let audioCtx = null;
+let micStream = null;
+const jsFxBtns = document.querySelectorAll('[data-jsfx]');
+
+function stopJsFx() {
+  if (jsFxTimer) { clearInterval(jsFxTimer); jsFxTimer = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+  jsFxMode = null;
+  $('jsFxLabel').textContent = 'Выкл';
+  jsFxBtns.forEach(b => b.classList.remove('btn-active'));
+}
+
+function hsl2rgb(h, s, l) {
+  const f = (n, k = (n + h * 12) % 12) => l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  return [f(0) * 255, f(8) * 255, f(4) * 255];
+}
+
+async function startMusicFx() {
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = audioCtx.createMediaStreamSource(micStream);
+    const an = audioCtx.createAnalyser();
+    an.fftSize = 128;
+    src.connect(an);
+    const data = new Uint8Array(an.frequencyBinCount);
+    let hue = 0;
+
+    jsFxTimer = setInterval(() => {
+      an.getByteFrequencyData(data);
+      const bass = (data[0] + data[1] + data[2] + data[3]) / 4;
+      const level = Math.min(1, Math.max(0.08, (bass - 35) / 165));
+      if (bass > 170) hue = (hue + 55) % 360;
+      const c = hsl2rgb(hue / 360, 1, 0.5 * level);
+      sendColor(c[0], c[1], c[2], true);
+    }, 95);
+  } catch (e) {
+    stopJsFx();
+    log('ERR mic: ' + e.message);
+    alert('Дай разрешение на микрофон для эффекта «Бит»');
+  }
+}
+
+jsFxBtns.forEach(btn => {
+  btn.onclick = () => {
+    const fx = btn.dataset.jsfx;
+    const same = jsFxMode === fx;
+    stopJsFx();
+    if (same) return;
+
+    if (!writeChar) {
+      setStatus('Сначала подключи ленту');
+      return;
+    }
+
+    clearFxUI();
+    jsFxMode = fx;
+    btn.classList.add('btn-active');
+    $('jsFxLabel').textContent = btn.textContent;
+    log('JS FX: ' + btn.textContent);
+
+    if (fx === 'music') {
+      startMusicFx();
+    } else if (fx === 'candle') {
+      jsFxTimer = setInterval(() => {
+        const f = 0.55 + Math.random() * 0.45;
+        sendColor(255 * f, (85 + Math.random() * 40) * f, 8 * f, true);
+      }, 130);
+    } else if (fx === 'breath') {
+      const base = [+$('slR').value, +$('slG').value, +$('slB').value];
+      let t = 0;
+      jsFxTimer = setInterval(() => {
+        t += 0.14;
+        const k = 0.12 + 0.88 * (0.5 + 0.5 * Math.sin(t));
+        sendColor(base[0] * k, base[1] * k, base[2] * k, true);
+      }, 110);
+    } else if (fx === 'ua_step') {
+      let toggle = false;
+      const step = () => {
+        toggle = !toggle;
+        if (toggle) sendColor(0, 87, 183, true);
+        else sendColor(255, 215, 0, true);
+      };
+      step();
+      jsFxTimer = setInterval(step, 1200);
+    } else if (fx === 'ua_smooth') {
+      let t = 0;
+      jsFxTimer = setInterval(() => {
+        t += 0.08;
+        const k = 0.5 - 0.5 * Math.cos(t); // 0 -> синий, 1 -> жёлтый
+        const r = 0 + (255 - 0) * k;
+        const g = 87 + (215 - 87) * k;
+        const b = 183 + (0 - 183) * k;
+        sendColor(r, g, b, true);
+      }, 100);
+    }
+  };
+});
+
+// --- Аппаратные режимы контроллера ---
+function clearFxUI() {
+  $('fxLabel').textContent = 'Статика';
+  document.querySelectorAll('#fxGrid .chip-btn').forEach(b => b.classList.remove('btn-active'));
+}
+
+async function sendHwEffect(modeHex, btnEl) {
+  stopJsFx();
+  const modeId = parseInt(modeHex, 16);
+  const speed = +$('slSpeed').value;
+  clearFxUI();
+  btnEl.classList.add('btn-active');
+  $('fxLabel').textContent = btnEl.textContent;
+  await sendBytesNow([0x7e, 0x00, 0x03, modeId, 0x03, 0x00, 0x00, 0x00, 0xef]);
+  await new Promise(r => setTimeout(r, 60));
+  await sendBytesNow([0x7e, 0x00, 0x02, speed, 0x00, 0x00, 0x00, 0x00, 0xef]);
+  log('HW FX: ' + btnEl.textContent + ' (' + modeHex + '), speed ' + speed + '%');
+}
+
+document.querySelectorAll('#fxGrid .chip-btn').forEach(btn => {
+  btn.onclick = () => sendHwEffect(btn.dataset.fx, btn);
+});
+
+$('slSpeed').addEventListener('input', () => {
+  const v = +$('slSpeed').value;
+  $('valSpeed').textContent = v + '%';
+  sendBytes([0x7e, 0x00, 0x02, v, 0x00, 0x00, 0x00, 0x00, 0xef]);
+});
+
+// --- Аппаратный таймер выключения в чипе ---
+async function setHwOffTimer(mins, btnEl) {
+  if (!writeChar) {
+    setStatus('Сначала подключи ленту');
+    return;
+  }
+  const now = new Date();
+  const wd = now.getDay() === 0 ? 7 : now.getDay();
+  // 1. Синхронизация времени с чипом
+  await sendBytesNow([0x7e, 0x00, 0x83, now.getHours(), now.getMinutes(), now.getSeconds(), wd, 0x00, 0xef]);
+  await new Promise(r => setTimeout(r, 80));
+
+  // 2. Установка времени выключения (0x01 = OFF, 0xff = включено)
+  const target = new Date(Date.now() + mins * 60 * 1000);
+  const th = target.getHours(), tm = target.getMinutes(), ts = target.getSeconds();
+  await sendBytesNow([0x7e, 0x00, 0x82, th, tm, ts, 0x01, 0xff, 0xef]);
+
+  document.querySelectorAll('[data-min]').forEach(b => b.classList.remove('btn-active'));
+  btnEl.classList.add('btn-active');
+  const hh = String(th).padStart(2, '0'), mm = String(tm).padStart(2, '0');
+  $('timerStatus').textContent = `Выкл в ${hh}:${mm}`;
+  $('btnCancelTimer').style.display = 'block';
+  log(`HW Timer OFF установлен на ${hh}:${mm}`);
+}
+
+async function cancelHwOffTimer() {
+  await sendBytesNow([0x7e, 0x00, 0x82, 0x00, 0x00, 0x00, 0x01, 0x00, 0xef]);
+  document.querySelectorAll('[data-min]').forEach(b => b.classList.remove('btn-active'));
+  $('timerStatus').textContent = 'Выкл';
+  $('btnCancelTimer').style.display = 'none';
+  log('HW Timer OFF сброшен');
+}
+
+document.querySelectorAll('[data-min]').forEach(btn => {
+  btn.onclick = () => setHwOffTimer(+btn.dataset.min, btn);
+});
+$('btnCancelTimer').onclick = cancelHwOffTimer;
+
+// --- Цвета и пресеты ---
+function rgbToHex(r, g, b) {
+  return [r, g, b].map(x => Math.round(x).toString(16).padStart(2, '0')).join('').toUpperCase();
+}
+
+function updateUI(r, g, b, send = true) {
+  stopJsFx();
+  clearFxUI();
+  $('slR').value = r; $('valR').textContent = r;
+  $('slG').value = g; $('valG').textContent = g;
+  $('slB').value = b; $('valB').textContent = b;
+  const hex = rgbToHex(r, g, b);
+  $('hexInput').value = hex;
+  $('preview').style.background = '#' + hex;
+  if (send) sendColor(r, g, b);
+}
+
+function applyHexFromInput() {
+  const clean = $('hexInput').value.replace(/[^0-9a-fA-F]/g, '').slice(0, 6);
+  if (clean.length !== 6) return;
+  updateUI(
+    parseInt(clean.slice(0, 2), 16),
+    parseInt(clean.slice(2, 4), 16),
+    parseInt(clean.slice(4, 6), 16),
+    true
+  );
+}
+
+$('btnConnect').onclick = async () => {
+  try {
+    if (!navigator.bluetooth) { setStatus('Нужен Chrome и HTTPS'); return; }
+    setStatus('Поиск устройств...');
+    const dev = await navigator.bluetooth.requestDevice({
+      filters: [{ namePrefix: 'ELK' }, { namePrefix: 'MELK' }],
+      optionalServices: [SERVICE_UUID, 0xffe0, 0xffe5]
+    });
+    await connectToDevice(dev);
+  } catch (e) {
+    setStatus('Ошибка: ' + e.message);
+  }
+};
+
+$('btnOn').onclick = () => sendPower(true);
+$('btnOff').onclick = () => sendPower(false);
+$('btnApplyHex').onclick = applyHexFromInput;
+$('hexInput').addEventListener('keydown', e => { if (e.key === 'Enter') applyHexFromInput(); });
+
+['slR', 'slG', 'slB'].forEach(id => {
+  $(id).addEventListener('input', () => {
+    updateUI(+$('slR').value, +$('slG').value, +$('slB').value, true);
+  });
+});
+
+$('slBri').addEventListener('input', () => {
+  const v = +$('slBri').value;
+  $('valBri').textContent = v + '%';
+  sendBrightness(v);
+});
+
+$('btnMode').onclick = () => {
+  modeB = !modeB;
+  $('btnMode').textContent = modeB ? 'Режим байтов: B (0x04/0x07)' : 'Режим байтов: A (0x00)';
+};
+
+function renderPresets() {
+  localStorage.setItem(PRESETS_KEY, JSON.stringify(presets));
+  $('presetCount').textContent = presets.length;
+  const grid = $('presetsGrid');
+  grid.innerHTML = '';
+  presets.forEach((p, idx) => {
+    const el = document.createElement('div');
+    el.className = 'preset';
+    el.innerHTML = `
+      <div class="preset-dot" style="background:#${p.hex}"></div>
+      <div class="preset-name"></div>
+      <div class="preset-del">×</div>
+    `;
+    el.querySelector('.preset-name').textContent = p.name || ('#' + p.hex);
+    el.onclick = () => {
+      if ($('presetsCard').classList.contains('editing')) return;
+      $('hexInput').value = p.hex;
+      applyHexFromInput();
+    };
+    el.querySelector('.preset-del').onclick = e => {
+      e.stopPropagation();
+      presets.splice(idx, 1);
+      renderPresets();
+    };
+    grid.appendChild(el);
+  });
+}
+
+$('btnSavePreset').onclick = () => {
+  if (presets.length >= MAX_PRESETS) return;
+  const hex = rgbToHex($('slR').value, $('slG').value, $('slB').value);
+  const name = $('presetNameInput').value.trim() || ('#' + hex);
+  presets.push({ hex, name });
+  $('presetNameInput').value = '';
+  renderPresets();
+};
+
+$('btnEditPresets').onclick = () => {
+  const editing = $('presetsCard').classList.toggle('editing');
+  $('btnEditPresets').textContent = editing ? 'Готово' : 'Удалить';
+};
+
+renderPresets();
+tryAutoConnect();
+</script>
+</body>
+</html>

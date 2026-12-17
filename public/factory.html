@@ -1,0 +1,1913 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#141311">
+<title>Penis Factory</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; touch-action: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: #141311;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    color: #f3e9d2;
+  }
+  canvas { display: block; width: 100%; height: 100%; }
+
+  /* Верхний HUD */
+  #hud-top {
+    position: fixed;
+    top: calc(6px + env(safe-area-inset-top));
+    left: calc(8px + env(safe-area-inset-left));
+    right: calc(8px + env(safe-area-inset-right));
+    display: flex; flex-direction: column; gap: 5px;
+    pointer-events: none; z-index: 10;
+  }
+  .hud-row {
+    display: flex; justify-content: space-between; align-items: center; gap: 6px;
+  }
+  .pill {
+    background: rgba(22, 20, 17, 0.92);
+    border: 1px solid #4d4337;
+    border-radius: 11px;
+    padding: 5px 8px;
+    font-size: 12px; font-weight: 700;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    display: flex; align-items: center; gap: 6px;
+    pointer-events: auto;
+    white-space: nowrap;
+  }
+  .coin { color: #f6c453; }
+  .rate { color: #86efac; font-size: 11px; }
+  .icon-btn {
+    background: rgba(34, 29, 24, 0.94);
+    border: 1px solid #594d3f;
+    border-radius: 10px;
+    color: #f3e9d2;
+    padding: 5px 7px;
+    font-size: 12px; font-weight: 700;
+    pointer-events: auto;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+    min-width: 30px; text-align: center;
+  }
+  .icon-btn:active { transform: scale(0.94); }
+  #speed-btn.turbo {
+    border-color: #f97316;
+    background: rgba(124, 45, 18, 0.95);
+    color: #fde047;
+    box-shadow: 0 0 10px rgba(249, 115, 22, 0.55);
+  }
+  #speed-btn.hyper {
+    border-color: #ef4444;
+    background: rgba(153, 27, 27, 0.96);
+    color: #fff;
+    box-shadow: 0 0 14px rgba(239, 68, 68, 0.75);
+  }
+
+  /* Полоска цели */
+  #goal-bar {
+    background: rgba(22, 20, 17, 0.9);
+    border: 1px solid #4e4437;
+    border-radius: 11px;
+    padding: 5px 10px;
+    pointer-events: auto;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  .goal-head {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 11.5px; margin-bottom: 3px;
+  }
+  .goal-title { color: #e8dcc4; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .goal-reward { color: #f6c453; font-weight: 700; white-space: nowrap; }
+  .prog-track {
+    width: 100%; height: 5px; border-radius: 4px;
+    background: #332d25; overflow: hidden;
+  }
+  .prog-fill {
+    height: 100%; width: 0%;
+    background: linear-gradient(90deg, #f59e0b, #fde047);
+    transition: width 0.2s;
+  }
+
+  /* Компактный режим для горизонтального экрана */
+  @media (orientation: landscape) and (max-height: 520px) {
+    #hud-top { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; }
+    .hud-row { flex: 0 0 auto; }
+    #goal-bar { flex: 1 1 170px; max-width: 320px; padding: 4px 8px; }
+    .goal-head { font-size: 11px; margin-bottom: 2px; }
+    .tool-btn { padding: 4px 6px; min-width: 54px; font-size: 10px; }
+    .tool-btn .ico { font-size: 15px; }
+    .tool-btn .cost { font-size: 9px; }
+    .fab-btn { width: 40px; height: 40px; font-size: 17px; bottom: calc(64px + env(safe-area-inset-bottom)); }
+    #toast { top: calc(52px + env(safe-area-inset-top)); }
+  }
+
+  body.zen-mode #goal-bar,
+  body.zen-mode #toolbar-wrap,
+  body.zen-mode .fab-btn { display: none; }
+
+  #toast {
+    position: fixed; top: calc(96px + env(safe-area-inset-top)); left: 50%;
+    transform: translateX(-50%);
+    background: rgba(28, 24, 19, 0.96);
+    border: 1px solid #f59e0b;
+    color: #fff3d6;
+    padding: 5px 13px; border-radius: 20px;
+    font-size: 12px; font-weight: 600;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.22s;
+    z-index: 15; white-space: nowrap;
+  }
+  #toast.show { opacity: 1; }
+
+  .fab-btn {
+    position: fixed; bottom: calc(82px + env(safe-area-inset-bottom));
+    width: 44px; height: 44px; border-radius: 50%;
+    background: rgba(34, 30, 25, 0.95);
+    border: 1.5px solid #6b5b47;
+    color: #f6c453; font-size: 18px; font-weight: 700;
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    z-index: 10;
+  }
+  .fab-btn:active { transform: scale(0.92); }
+  .fab-btn:disabled { opacity: 0.35; }
+  #rotate-btn { right: calc(10px + env(safe-area-inset-right)); }
+  #undo-btn { left: calc(10px + env(safe-area-inset-left)); color: #e8dcc4; }
+
+  /* Нижняя панель */
+  #toolbar-wrap {
+    position: fixed;
+    bottom: calc(6px + env(safe-area-inset-bottom));
+    left: 0; right: 0;
+    padding: 2px 8px;
+    overflow-x: auto; -webkit-overflow-scrolling: touch;
+    z-index: 10;
+    scrollbar-width: none;
+  }
+  #toolbar-wrap::-webkit-scrollbar { display: none; }
+  #toolbar {
+    display: flex; gap: 5px; width: max-content; margin: 0 auto;
+    touch-action: pan-x;
+  }
+  .tool-btn {
+    background: rgba(30, 26, 22, 0.95);
+    border: 1.5px solid #4e4438;
+    border-radius: 11px;
+    color: #e8dcc4;
+    padding: 6px 7px;
+    min-width: 58px;
+    display: flex; flex-direction: column; align-items: center; gap: 1px;
+    font-size: 11px; font-weight: 600;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+    touch-action: pan-x;
+  }
+  .tool-btn .ico { font-size: 17px; line-height: 1.1; }
+  .tool-btn .cost { font-size: 10px; color: #f6c453; font-weight: 700; }
+  .tool-btn.active {
+    border-color: #f59e0b;
+    background: rgba(78, 54, 24, 0.96);
+    color: #fff6e0;
+    transform: translateY(-2px);
+  }
+  .tool-btn.neon-btn.active { border-color: #38bdf8; background: rgba(18, 58, 82, 0.96); }
+  .tool-btn.plasma-btn.active { border-color: #e879f9; background: rgba(74, 22, 84, 0.96); }
+  .tool-btn.danger.active { border-color: #ef4444; background: rgba(84, 28, 28, 0.96); }
+
+  /* Модальное окно */
+  #modal-backdrop {
+    position: fixed; inset: 0; background: rgba(0,0,0,0.68);
+    display: none; align-items: center; justify-content: center;
+    z-index: 30; padding: 14px;
+  }
+  #modal-backdrop.open { display: flex; }
+  .modal-card {
+    background: #231f1a;
+    border: 1px solid #594c3e;
+    border-radius: 16px;
+    width: 100%; max-width: 360px; max-height: 86vh;
+    overflow-y: auto; padding: 14px;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.65);
+    touch-action: pan-y;
+  }
+  .modal-head {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 10px;
+  }
+  .modal-head h3 { margin: 0; font-size: 16px; color: #f6c453; }
+  .close-btn {
+    background: #362f28; border: none; color: #e8dcc4;
+    border-radius: 8px; width: 30px; height: 30px; font-size: 16px;
+  }
+  .upg-item {
+    display: flex; justify-content: space-between; align-items: center;
+    background: #2d2721; border: 1px solid #443b31;
+    border-radius: 10px; padding: 9px 10px; margin-bottom: 8px;
+  }
+  .upg-info { font-size: 12px; }
+  .upg-name { font-weight: 700; font-size: 13px; color: #f3e9d2; }
+  .upg-desc { color: #b5a894; margin-top: 2px; }
+  .upg-buy {
+    background: #b45309; color: #fff; border: none;
+    border-radius: 8px; padding: 7px 10px;
+    font-size: 12px; font-weight: 700; min-width: 74px;
+  }
+  .upg-buy:disabled { background: #3f3830; color: #7a7063; }
+  .recipes-box {
+    background: #1c1915; border-radius: 10px; padding: 9px 10px;
+    font-size: 12px; color: #cfc3ae; line-height: 1.55; margin-top: 10px;
+  }
+  .recipes-box b { color: #f6c453; }
+  .reset-btn {
+    width: 100%; margin-top: 12px; padding: 9px;
+    background: #472020; border: 1px solid #7f2d2d;
+    color: #fca5a5; border-radius: 10px; font-size: 12px; font-weight: 700;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud-top">
+  <div class="hud-row">
+    <div class="pill">
+      <span class="coin">🪙 <span id="coins">200</span></span>
+      <span class="rate" id="income-rate">+0/м</span>
+      <span style="opacity:.35">|</span>
+      <span>📦 <span id="delivered">0</span></span>
+    </div>
+  </div>
+  <div id="goal-bar">
+    <div class="goal-head">
+      <span class="goal-title" id="goal-text">Цель 1: Заработай 1k🪙</span>
+      <span class="goal-reward" id="goal-reward">+500🪙</span>
+    </div>
+    <div class="prog-track"><div class="prog-fill" id="goal-fill"></div></div>
+  </div>
+  <div class="hud-row">
+    <div style="display:flex; gap:4px; margin-left:auto;">
+      <button class="icon-btn" id="speed-btn" title="Спидхак">1x</button>
+      <button class="icon-btn" id="zoom-btn" title="Зум: вблизи / обзор">🔍</button>
+      <button class="icon-btn" id="zen-btn" title="Скрыть панели">👁️</button>
+      <button class="icon-btn" id="fs-btn" title="На весь экран">⛶</button>
+      <button class="icon-btn" id="sound-btn" title="Звук">🔊</button>
+      <button class="icon-btn" id="time-btn" title="День/Ночь">☀️</button>
+      <button class="icon-btn" id="upg-btn" title="Апгрейды">⚡</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<button class="fab-btn" id="undo-btn" title="Отменить" disabled>↩</button>
+<button class="fab-btn" id="rotate-btn" title="Повернуть">→</button>
+
+<div id="toolbar-wrap">
+  <div id="toolbar">
+    <button class="tool-btn" data-tool="pan"><span class="ico">✋</span><span>Камера</span><span class="cost">тап=↻</span></button>
+    <button class="tool-btn active" data-tool="belt"><span class="ico">⏩</span><span>Лента</span><span class="cost">2🪙</span></button>
+    <button class="tool-btn" data-tool="miner"><span class="ico">⛏️</span><span>Бур</span><span class="cost">25🪙</span></button>
+    <button class="tool-btn" data-tool="upg_furnace"><span class="ico">🔥</span><span>Печь ×3</span><span class="cost">50🪙</span></button>
+    <button class="tool-btn" data-tool="upg_press"><span class="ico">🔨</span><span>Пресс ×5</span><span class="cost">250🪙</span></button>
+    <button class="tool-btn neon-btn" data-tool="upg_neon"><span class="ico">⚡</span><span>Неон ×10</span><span class="cost">1.5k🪙</span></button>
+    <button class="tool-btn plasma-btn" data-tool="upg_plasma"><span class="ico">🌌</span><span>Плазма ×25</span><span class="cost">10k🪙</span></button>
+    <button class="tool-btn" data-tool="hub"><span class="ico">📦</span><span>Склад</span><span class="cost">100🪙</span></button>
+    <button class="tool-btn danger" data-tool="delete_track"><span class="ico">✂️</span><span>Трасса</span><span class="cost">ветка</span></button>
+    <button class="tool-btn danger" data-tool="delete"><span class="ico">🗑️</span><span>Снос</span><span class="cost">100%↩</span></button>
+  </div>
+</div>
+
+<div id="modal-backdrop">
+  <div class="modal-card">
+    <div class="modal-head">
+      <h3>⚡ Апгрейды завода</h3>
+      <button class="close-btn" id="close-modal">✕</button>
+    </div>
+    <div id="upg-list"></div>
+    <div class="recipes-box">
+      <b>Как разгонять доход (без заторов):</b><br>
+      1. Веди ленту от <b>Бура</b> к <b>Складу</b>.<br>
+      2. Ставь арки <b>прямо поверх ленты</b>:<br>
+      🔥 <b>Печь ×3</b> → 🔨 <b>Пресс ×5</b> → ⚡ <b>Неон ×10</b> → 🌌 <b>Плазма ×25</b>.<br>
+      Все 4 арки подряд дают <b>×3750</b> к цене каждого ресурса!<br><br>
+      <b>Жилы руды:</b> Железо (10🪙), Медь (20🪙), <b>Золото (50🪙)</b>.<br>
+      <b>Мостики:</b> просто веди ленту поперёк другой — мост встанет сам.
+    </div>
+    <button class="reset-btn" id="reset-save">Сбросить завод и начать заново</button>
+  </div>
+</div>
+
+<canvas id="game"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const coinsEl = document.getElementById('coins');
+const incomeRateEl = document.getElementById('income-rate');
+const deliveredEl = document.getElementById('delivered');
+const goalTextEl = document.getElementById('goal-text');
+const goalRewardEl = document.getElementById('goal-reward');
+const goalFillEl = document.getElementById('goal-fill');
+const rotateBtn = document.getElementById('rotate-btn');
+const undoBtn = document.getElementById('undo-btn');
+const speedBtn = document.getElementById('speed-btn');
+const zoomBtn = document.getElementById('zoom-btn');
+const timeBtn = document.getElementById('time-btn');
+const soundBtn = document.getElementById('sound-btn');
+const fsBtn = document.getElementById('fs-btn');
+const zenBtn = document.getElementById('zen-btn');
+const toastEl = document.getElementById('toast');
+const modalBackdrop = document.getElementById('modal-backdrop');
+const upgListEl = document.getElementById('upg-list');
+
+const SAVE_KEY = 'penis_factory_arcade_v1';
+const GRID_W = 34;
+const GRID_H = 26;
+const TILE = 48;
+
+const BRUSH_TOOLS = new Set(['belt', 'delete']);
+const SPEED_LEVELS = [1, 3, 10, 25];
+
+const DIRS = [
+  { dx: 1, dy: 0, arrow: '→', angle: 0 },
+  { dx: 0, dy: 1, arrow: '↓', angle: Math.PI / 2 },
+  { dx: -1, dy: 0, arrow: '←', angle: Math.PI },
+  { dx: 0, dy: -1, arrow: '↑', angle: -Math.PI / 2 }
+];
+
+const COSTS = {
+  belt: 2,
+  bridge: 12,
+  miner: 25,
+  upg_furnace: 50,
+  upg_press: 250,
+  upg_neon: 1500,
+  upg_plasma: 10000,
+  hub: 100
+};
+
+const GATE_CFG = {
+  upg_furnace: { bit: 1, mult: 3,  label: '×3',  color: '#fb923c', glow: 'rgba(255,130,30,',  body: '#5c4b42' },
+  upg_press:   { bit: 2, mult: 5,  label: '×5',  color: '#facc15', glow: 'rgba(250,204,21,',  body: '#475569' },
+  upg_neon:    { bit: 4, mult: 10, label: '×10', color: '#38bdf8', glow: 'rgba(56,189,248,',  body: '#1e3a52' },
+  upg_plasma:  { bit: 8, mult: 25, label: '×25', color: '#e879f9', glow: 'rgba(232,121,249,', body: '#451a52' }
+};
+
+const ORE_INFO = {
+  iron:   { baseVal: 10, base: '#4a6275', hi: '#9cc0db', itemColor: '#90b2cc', border: '#384c5c' },
+  copper: { baseVal: 20, base: '#85401d', hi: '#f09459', itemColor: '#e68649', border: '#6e3416' },
+  gold:   { baseVal: 50, base: '#967115', hi: '#fde047', itemColor: '#facc15', border: '#854d0e' }
+};
+
+const UPGRADE_DEFS = [
+  { id: 'belt',  name: 'Скорость лент',  desc: '+30% скорость потока',     baseCost: 150,  max: 10 },
+  { id: 'miner', name: 'Мощность буров', desc: '+30% частота добычи',      baseCost: 200,  max: 10 },
+  { id: 'price', name: 'Глобальный ×',   desc: '+40% к цене всех товаров', baseCost: 300,  max: 10 }
+];
+
+let coins = 200;
+let totalEarned = 0;
+let delivered = 0;
+let goalIdx = 0;
+let upgrades = { belt: 0, miner: 0, price: 0 };
+
+let currentTool = 'belt';
+let currentDir = 0;
+let speedIdx = 0;
+let simSpeed = 1;
+let simTime = 0;
+let dayCycleEnabled = true;
+let soundEnabled = true;
+let dayTime = 0.22;
+
+const cam = { x: 0, y: 0, zoom: 1 };
+const grid = [];
+let activeCells = [];
+const particles = [];
+const popups = [];
+const rings = [];
+const saleHistory = [];
+let firstSaleTime = null;
+let toastTimer = null;
+let hoverCell = null;
+
+const undoStack = [];
+let activeStroke = null;
+let strokeStartTime = 0;
+
+const bgCanvas = document.createElement('canvas');
+bgCanvas.width = GRID_W * TILE;
+bgCanvas.height = GRID_H * TILE;
+const bgCtx = bgCanvas.getContext('2d');
+
+// --- Звук ---
+const SFX = {
+  ctx: null,
+  lastCoin: 0,
+  lastGate: 0,
+  unlock() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) this.ctx = new AC();
+    }
+    if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+  },
+  tone(freq, type, dur, vol = 0.08, slideTo = null, delay = 0) {
+    if (!soundEnabled || !this.ctx) return;
+    const now = this.ctx.currentTime + delay;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + dur);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(gain);
+    gain.connect(this.ctx.destination);
+    osc.start(now);
+    osc.stop(now + dur + 0.02);
+  },
+  place() {
+    const j = 0.94 + Math.random() * 0.12;
+    this.tone(240 * j, 'triangle', 0.07, 0.09, 130 * j);
+    this.tone(420 * j, 'sine', 0.04, 0.04, 280 * j);
+  },
+  bridge() {
+    this.tone(320, 'triangle', 0.07, 0.08, 480);
+    this.tone(480, 'sine', 0.09, 0.06, 620, 0.05);
+  },
+  gate(mult) {
+    const now = performance.now();
+    if (now - this.lastGate < 95) return;
+    this.lastGate = now;
+    const base = mult >= 25 ? 740 : mult >= 10 ? 600 : mult >= 5 ? 480 : 380;
+    this.tone(base, 'sine', 0.08, 0.032, base * 1.25);
+  },
+  remove() { this.tone(180, 'sawtooth', 0.09, 0.05, 75); },
+  snip() {
+    this.tone(340, 'triangle', 0.06, 0.07, 150);
+    this.tone(220, 'sawtooth', 0.09, 0.05, 90, 0.05);
+  },
+  rotate() { this.tone(520, 'sine', 0.045, 0.05, 660); },
+  undo() { this.tone(420, 'sine', 0.07, 0.06, 280); },
+  error() { this.tone(160, 'square', 0.11, 0.045, 110); },
+  coin() {
+    const now = performance.now();
+    if (now - this.lastCoin < 105) return;
+    this.lastCoin = now;
+    const notes = [880, 987, 1046, 1174, 1318];
+    const f = notes[Math.floor(Math.random() * notes.length)];
+    this.tone(f, 'sine', 0.12, 0.038, f * 1.12);
+  },
+  fanfare() {
+    this.tone(523.25, 'triangle', 0.16, 0.08, null, 0.00);
+    this.tone(659.25, 'triangle', 0.16, 0.08, null, 0.09);
+    this.tone(783.99, 'triangle', 0.18, 0.08, null, 0.18);
+    this.tone(1046.5, 'sine',     0.32, 0.09, null, 0.27);
+  },
+  upgrade() {
+    this.tone(440, 'triangle', 0.11, 0.07, 660, 0);
+    this.tone(660, 'sine',     0.18, 0.07, 880, 0.08);
+  }
+};
+
+function fmtNum(n) {
+  n = Math.floor(n);
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + 'B';
+  if (n >= 1e6) return (n / 1e6).toFixed(2) + 'M';
+  if (n >= 1e5) return (n / 1e3).toFixed(0) + 'k';
+  if (n >= 1e4) return (n / 1e3).toFixed(1) + 'k';
+  return String(n);
+}
+
+function getGoal(idx) {
+  const target = Math.round(1000 * Math.pow(5, idx));
+  const reward = Math.round(target * 0.35);
+  return { target, reward };
+}
+
+function getUpgCost(def) { return Math.round(def.baseCost * Math.pow(2.1, upgrades[def.id])); }
+function getBeltMult() { return 1 + upgrades.belt * 0.3; }
+function getMinerMult() { return 1 + upgrades.miner * 0.3; }
+function getPriceMult() { return 1 + upgrades.price * 0.4; }
+function isGate(type) { return !!GATE_CFG[type]; }
+
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2000);
+}
+
+function hash2d(x, y, salt = 0) {
+  const s = Math.sin((x + salt) * 12.9898 + (y - salt) * 78.233) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+function rebuildActiveCells() {
+  activeCells = [];
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      if (grid[y][x].b) activeCells.push(grid[y][x]);
+    }
+  }
+}
+
+function initEmptyMap() {
+  grid.length = 0;
+  for (let y = 0; y < GRID_H; y++) {
+    const row = [];
+    for (let x = 0; x < GRID_W; x++) {
+      row.push({ x, y, decor: hash2d(x, y, 1), ore: null, b: null });
+    }
+    grid.push(row);
+  }
+
+  // Железо (10🪙)
+  const ironSpots = [
+    [6,10],[7,10],[6,11],[7,11],[8,11],
+    [15,6],[16,6],[16,7],[17,7],[15,7],
+    [5,19],[6,19],[5,20],[6,20],[7,20],
+    [25,6],[26,6],[25,7],[26,7]
+  ];
+  for (const [x, y] of ironSpots) grid[y][x].ore = 'iron';
+
+  // Медь (20🪙)
+  const copperSpots = [
+    [13,16],[14,16],[13,17],[14,17],[15,17],
+    [10,4],[11,4],[11,5],[10,5],
+    [3,14],[4,14],[4,15],
+    [20,11],[21,11],[21,12],[20,12]
+  ];
+  for (const [x, y] of copperSpots) grid[y][x].ore = 'copper';
+
+  // Золото (50🪙) — самые жирные жилы
+  const goldSpots = [
+    [26,16],[27,16],[26,17],[27,17],[28,17],
+    [19,20],[20,20],[20,21],
+    [29,9],[30,9],[30,10]
+  ];
+  for (const [x, y] of goldSpots) grid[y][x].ore = 'gold';
+
+  bakeGroundTexture();
+}
+
+function bakeGroundTexture() {
+  const c = bgCtx;
+  for (let y = 0; y < GRID_H; y++) {
+    for (let x = 0; x < GRID_W; x++) {
+      const cell = grid[y][x];
+      const px = x * TILE, py = y * TILE;
+      const n1 = hash2d(x, y, 3);
+      const n2 = hash2d(x, y, 7);
+
+      const shade = ((x + y) % 2 === 0 ? 0 : -3) + Math.floor((n1 - 0.5) * 8);
+      c.fillStyle = `rgb(${40 + shade}, ${36 + shade}, ${31 + shade})`;
+      c.fillRect(px, py, TILE, TILE);
+
+      for (let i = 0; i < 5; i++) {
+        const sx = px + hash2d(x * 7 + i, y, 11) * (TILE - 4) + 2;
+        const sy = py + hash2d(x, y * 7 + i, 19) * (TILE - 4) + 2;
+        c.fillStyle = i % 2 === 0 ? 'rgba(255,245,220,0.035)' : 'rgba(0,0,0,0.13)';
+        c.fillRect(sx, sy, 2 + (i % 2), 2);
+      }
+
+      if (!cell.ore) {
+        if (cell.decor > 0.8) {
+          const gx = px + 8 + n2 * 24, gy = py + 12 + n1 * 22;
+          c.fillStyle = '#38422b';
+          c.beginPath(); c.ellipse(gx, gy + 3, 6, 3, 0, 0, Math.PI * 2); c.fill();
+          c.strokeStyle = '#4e5e39'; c.lineWidth = 1.6;
+          c.beginPath();
+          c.moveTo(gx - 3, gy + 2); c.lineTo(gx - 5, gy - 4);
+          c.moveTo(gx, gy + 2); c.lineTo(gx, gy - 5);
+          c.moveTo(gx + 3, gy + 2); c.lineTo(gx + 5, gy - 3);
+          c.stroke();
+        } else if (cell.decor < 0.14) {
+          const rx = px + 10 + n2 * 26, ry = py + 10 + n1 * 26;
+          c.fillStyle = 'rgba(0,0,0,0.25)';
+          c.beginPath(); c.ellipse(rx + 1, ry + 2, 4.5, 3, 0, 0, Math.PI * 2); c.fill();
+          c.fillStyle = '#464038';
+          c.beginPath(); c.ellipse(rx, ry, 4, 2.8, 0.3, 0, Math.PI * 2); c.fill();
+        }
+      }
+
+      c.strokeStyle = 'rgba(255,240,210,0.042)';
+      c.lineWidth = 1;
+      c.strokeRect(px + 0.5, py + 0.5, TILE - 1, TILE - 1);
+
+      if (cell.ore) {
+        const oi = ORE_INFO[cell.ore];
+        const grad = c.createRadialGradient(px + 24, py + 24, 4, px + 24, py + 24, 24);
+        grad.addColorStop(0, cell.ore === 'gold' ? 'rgba(250,204,21,0.34)' : cell.ore === 'copper' ? 'rgba(190,95,42,0.34)' : 'rgba(92,126,154,0.32)');
+        grad.addColorStop(1, 'rgba(0,0,0,0)');
+        c.fillStyle = grad;
+        c.fillRect(px, py, TILE, TILE);
+
+        const rocks = [[13,15,7.5],[29,14,6.5],[22,27,8.5],[35,31,6],[13,33,5.5]];
+        for (const [ox, oy, r] of rocks) {
+          c.fillStyle = 'rgba(0,0,0,0.35)';
+          c.beginPath(); c.arc(px + ox + 1.5, py + oy + 2, r, 0, Math.PI * 2); c.fill();
+          c.fillStyle = oi.base;
+          c.beginPath();
+          c.moveTo(px + ox - r, py + oy + 1);
+          c.lineTo(px + ox - r * 0.4, py + oy - r * 0.9);
+          c.lineTo(px + ox + r * 0.6, py + oy - r * 0.7);
+          c.lineTo(px + ox + r, py + oy + r * 0.3);
+          c.lineTo(px + ox, py + oy + r);
+          c.closePath(); c.fill();
+          c.fillStyle = oi.hi;
+          c.beginPath();
+          c.moveTo(px + ox - r * 0.45, py + oy - r * 0.2);
+          c.lineTo(px + ox - r * 0.2, py + oy - r * 0.7);
+          c.lineTo(px + ox + r * 0.4, py + oy - r * 0.45);
+          c.lineTo(px + ox + r * 0.1, py + oy);
+          c.closePath(); c.fill();
+        }
+      }
+    }
+  }
+}
+
+function buildStarterFactory() {
+  placeBuilding(7, 11, 'miner', 0, true);
+  placeBuilding(8, 11, 'belt', 0, true);
+  placeBuilding(9, 11, 'upg_furnace', 0, true);
+  placeBuilding(10, 11, 'belt', 0, true);
+  placeBuilding(11, 11, 'belt', 0, true);
+  placeBuilding(12, 11, 'hub', 0, true);
+  rebuildActiveCells();
+}
+
+function inBounds(x, y) { return x >= 0 && y >= 0 && x < GRID_W && y < GRID_H; }
+
+function makeBuilding(type, dir) {
+  return {
+    type, dir,
+    timer: 0,
+    item: null,   // { ore, val, mask, p, justMoved }
+    itemH: null,  // для мостика
+    itemV: null,
+    pulse: 1
+  };
+}
+
+function snapshotBuilding(b) { return b ? { type: b.type, dir: b.dir } : null; }
+
+function beginStroke() { activeStroke = { cells: new Map(), netSpent: 0 }; }
+
+function recordCellBeforeChange(x, y) {
+  if (!activeStroke) return;
+  const k = `${x},${y}`;
+  if (!activeStroke.cells.has(k)) {
+    activeStroke.cells.set(k, { x, y, prev: snapshotBuilding(grid[y][x].b) });
+  }
+}
+
+function revertActiveStroke() {
+  if (!activeStroke) return;
+  for (const c of activeStroke.cells.values()) {
+    grid[c.y][c.x].b = c.prev ? makeBuilding(c.prev.type, c.prev.dir) : null;
+  }
+  coins = Math.max(0, coins + activeStroke.netSpent);
+  activeStroke = null;
+  rebuildActiveCells();
+  updateHUD();
+  saveGame();
+}
+
+function commitStroke() {
+  if (!activeStroke) return;
+  if (activeStroke.cells.size > 0) {
+    undoStack.push({ cells: [...activeStroke.cells.values()], netSpent: activeStroke.netSpent });
+    if (undoStack.length > 20) undoStack.shift();
+    undoBtn.disabled = false;
+  }
+  activeStroke = null;
+}
+
+function performUndo() {
+  if (!undoStack.length) return;
+  const entry = undoStack.pop();
+  for (const c of entry.cells) {
+    grid[c.y][c.x].b = c.prev ? makeBuilding(c.prev.type, c.prev.dir) : null;
+    spawnRing(c.x * TILE + TILE / 2, c.y * TILE + TILE / 2, '#93c5fd');
+  }
+  coins = Math.max(0, coins + entry.netSpent);
+  undoBtn.disabled = undoStack.length === 0;
+  rebuildActiveCells();
+  SFX.undo();
+  updateHUD();
+  saveGame();
+  showToast('Действие отменено');
+}
+
+function spawnRing(wx, wy, color = '#f6c453') {
+  rings.push({ x: wx, y: wy, r: 10, maxR: 32, life: 0.3, maxLife: 0.3, color });
+}
+
+function rotateBuildingAt(x, y) {
+  if (!inBounds(x, y)) return false;
+  const b = grid[y][x].b;
+  if (!b || b.type === 'hub') return false;
+  const local = !activeStroke;
+  if (local) beginStroke();
+  recordCellBeforeChange(x, y);
+  b.dir = (b.dir + 1) % 4;
+  b.pulse = 0.8;
+  if (local) commitStroke();
+  SFX.rotate();
+  spawnRing(x * TILE + TILE / 2, y * TILE + TILE / 2, '#fde047');
+  saveGame();
+  return true;
+}
+
+function placeBuilding(x, y, type, dir, free = false, customSound = null) {
+  if (!inBounds(x, y)) return false;
+  const cell = grid[y][x];
+  if (type === 'miner' && !cell.ore) {
+    if (!free) { SFX.error(); showToast('Бур ставится на руду (синяя, рыжая или золотая)'); }
+    return false;
+  }
+
+  // Умная подстройка направления: если ставим арку-апгрейдер поверх ленты, она сама берёт её направление!
+  let finalDir = dir;
+  if (!free && isGate(type) && cell.b && (cell.b.type === 'belt' || isGate(cell.b.type))) {
+    if (cell.b.type === type) return rotateBuildingAt(x, y);
+    finalDir = cell.b.dir;
+  } else if (!free && cell.b && cell.b.type === type && type !== 'belt' && type !== 'hub') {
+    return rotateBuildingAt(x, y);
+  }
+
+  if (cell.b && cell.b.type === type && cell.b.dir === finalDir) return false;
+
+  const cost = COSTS[type] || 0;
+  const refund = cell.b ? (COSTS[cell.b.type] || 0) : 0;
+  const netCost = free ? 0 : (cost - refund);
+
+  if (!free && coins < netCost) {
+    SFX.error();
+    showToast(`Не хватает монет! Нужно ${fmtNum(cost)}🪙`);
+    return false;
+  }
+
+  const wasEmpty = !cell.b;
+  if (!free) {
+    recordCellBeforeChange(x, y);
+    coins -= netCost;
+    if (activeStroke) activeStroke.netSpent += netCost;
+    updateHUD();
+  }
+
+  const keepItem = (cell.b && (cell.b.type === 'belt' || isGate(cell.b.type)) && (type === 'belt' || isGate(type)))
+    ? cell.b.item : null;
+  cell.b = makeBuilding(type, finalDir);
+  if (keepItem) cell.b.item = keepItem;
+  if (wasEmpty) activeCells.push(cell);
+
+  if (!free) {
+    if (customSound === 'bridge') SFX.bridge();
+    else SFX.place();
+    const ringCol = GATE_CFG[type] ? GATE_CFG[type].color : '#f6c453';
+    spawnDust(x * TILE + TILE / 2, y * TILE + TILE / 2, ringCol);
+    spawnRing(x * TILE + TILE / 2, y * TILE + TILE / 2, ringCol);
+    saveGame();
+  }
+  return true;
+}
+
+function removeBuilding(x, y) {
+  if (!inBounds(x, y)) return;
+  const b = grid[y][x].b;
+  if (b) {
+    recordCellBeforeChange(x, y);
+    const refund = COSTS[b.type] || 0;
+    coins += refund;
+    if (activeStroke) activeStroke.netSpent -= refund;
+    grid[y][x].b = null;
+    rebuildActiveCells();
+    SFX.remove();
+    spawnDust(x * TILE + TILE / 2, y * TILE + TILE / 2, '#a89f91');
+    updateHUD();
+    saveGame();
+  }
+}
+
+// Умное удаление трассы (сносит ветку лент до развилки, моста или арки)
+function getIncomingBelts(x, y) {
+  const res = [];
+  for (let d = 0; d < 4; d++) {
+    const nx = x + DIRS[d].dx, ny = y + DIRS[d].dy;
+    if (!inBounds(nx, ny)) continue;
+    const nb = grid[ny][nx].b;
+    if (nb && nb.type === 'belt' && nb.dir === (d + 2) % 4) res.push({ x: nx, y: ny });
+  }
+  return res;
+}
+
+function deleteSmartTrack(gx, gy) {
+  if (!inBounds(gx, gy)) return;
+  const start = grid[gy][gx].b;
+  if (!start) return;
+  if (start.type !== 'belt') { removeBuilding(gx, gy); return; }
+
+  const toDelete = [{ x: gx, y: gy }];
+  const visited = new Set([`${gx},${gy}`]);
+
+  if (getIncomingBelts(gx, gy).length < 2) {
+    let cx = gx, cy = gy;
+    while (true) {
+      const b = grid[cy][cx].b;
+      const d = DIRS[b.dir];
+      const nx = cx + d.dx, ny = cy + d.dy;
+      const key = `${nx},${ny}`;
+      if (!inBounds(nx, ny) || visited.has(key)) break;
+      const nb = grid[ny][nx].b;
+      if (!nb || nb.type !== 'belt') break;
+      if (getIncomingBelts(nx, ny).length >= 2) break;
+      visited.add(key); toDelete.push({ x: nx, y: ny });
+      cx = nx; cy = ny;
+    }
+
+    cx = gx; cy = gy;
+    while (true) {
+      const inc = getIncomingBelts(cx, cy);
+      if (inc.length !== 1) break;
+      const prev = inc[0];
+      const key = `${prev.x},${prev.y}`;
+      if (visited.has(key)) break;
+      if (getIncomingBelts(prev.x, prev.y).length >= 2) break;
+      visited.add(key); toDelete.push(prev);
+      cx = prev.x; cy = prev.y;
+    }
+  }
+
+  let totalRefund = 0;
+  for (const pos of toDelete) {
+    recordCellBeforeChange(pos.x, pos.y);
+    totalRefund += COSTS[grid[pos.y][pos.x].b.type] || 0;
+    grid[pos.y][pos.x].b = null;
+    spawnDust(pos.x * TILE + TILE / 2, pos.y * TILE + TILE / 2, '#ef9a9a');
+  }
+  coins += totalRefund;
+  if (activeStroke) activeStroke.netSpent -= totalRefund;
+  rebuildActiveCells();
+  SFX.snip();
+  updateHUD();
+  saveGame();
+  showToast(`Снесена трасса: ${toDelete.length} шт. (+${totalRefund}🪙)`);
+}
+
+function saveGame() {
+  try {
+    const buildings = [];
+    for (const cell of activeCells) {
+      const b = cell.b;
+      if (b) buildings.push([cell.x, cell.y, b.type, b.dir]);
+    }
+    localStorage.setItem(SAVE_KEY, JSON.stringify({
+      coins, totalEarned, delivered, goalIdx, upgrades,
+      dayCycleEnabled, soundEnabled, buildings
+    }));
+  } catch (e) {}
+}
+
+function loadGame() {
+  initEmptyMap();
+  try {
+    const raw = localStorage.getItem(SAVE_KEY);
+    if (!raw) { buildStarterFactory(); return; }
+    const data = JSON.parse(raw);
+    coins = typeof data.coins === 'number' ? data.coins : 200;
+    totalEarned = data.totalEarned || 0;
+    delivered = data.delivered || 0;
+    goalIdx = data.goalIdx || 0;
+    if (data.upgrades) upgrades = { ...upgrades, ...data.upgrades };
+    if (typeof data.dayCycleEnabled === 'boolean') dayCycleEnabled = data.dayCycleEnabled;
+    if (typeof data.soundEnabled === 'boolean') soundEnabled = data.soundEnabled;
+    if (Array.isArray(data.buildings) && data.buildings.length > 0) {
+      for (const [x, y, type, dir] of data.buildings) {
+        if (inBounds(x, y)) grid[y][x].b = makeBuilding(type, dir);
+      }
+      rebuildActiveCells();
+    } else {
+      buildStarterFactory();
+    }
+  } catch (e) {
+    buildStarterFactory();
+  }
+}
+
+function updateIncomeRate() {
+  const now = performance.now();
+  while (saleHistory.length && now - saleHistory[0].t > 20000) saleHistory.shift();
+  if (!saleHistory.length) { incomeRateEl.textContent = '+0/м'; return; }
+  const sum = saleHistory.reduce((acc, s) => acc + s.val, 0);
+  const spanSec = Math.max(4, Math.min(20, (now - firstSaleTime) / 1000));
+  const perMin = Math.round((sum / spanSec) * 60);
+  incomeRateEl.textContent = `+${fmtNum(perMin)}/м`;
+}
+
+function updateHUD() {
+  coinsEl.textContent = fmtNum(coins);
+  deliveredEl.textContent = fmtNum(delivered);
+  const g = getGoal(goalIdx);
+  goalTextEl.textContent = `Цель ${goalIdx + 1}: ${fmtNum(totalEarned)} / ${fmtNum(g.target)}🪙`;
+  goalRewardEl.textContent = `+${fmtNum(g.reward)}🪙`;
+  goalFillEl.style.width = `${Math.min(100, (totalEarned / g.target) * 100)}%`;
+  timeBtn.textContent = dayCycleEnabled ? (isNightAmount() > 0.2 ? '🌙' : '☀️') : '☀️';
+  soundBtn.textContent = soundEnabled ? '🔊' : '🔇';
+}
+
+function renderUpgradesModal() {
+  upgListEl.innerHTML = '';
+  for (const def of UPGRADE_DEFS) {
+    const lvl = upgrades[def.id];
+    const maxed = lvl >= def.max;
+    const cost = getUpgCost(def);
+    const div = document.createElement('div');
+    div.className = 'upg-item';
+    div.innerHTML = `
+      <div class="upg-info">
+        <div class="upg-name">${def.name} <span style="color:#f6c453">Ур. ${lvl}/${def.max}</span></div>
+        <div class="upg-desc">${def.desc}</div>
+      </div>
+      <button class="upg-buy" ${maxed || coins < cost ? 'disabled' : ''}>
+        ${maxed ? 'МАКС' : fmtNum(cost) + '🪙'}
+      </button>
+    `;
+    div.querySelector('button').addEventListener('click', () => {
+      SFX.unlock();
+      if (lvl < def.max && coins >= cost) {
+        coins -= cost;
+        upgrades[def.id]++;
+        SFX.upgrade();
+        updateHUD();
+        renderUpgradesModal();
+        saveGame();
+        showToast(`${def.name} улучшен!`);
+      }
+    });
+    upgListEl.appendChild(div);
+  }
+}
+
+// Частицы
+function spawnDust(wx, wy, color = '#c9b79c') {
+  if (particles.length > 140) return;
+  for (let i = 0; i < 5; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 18 + Math.random() * 34;
+    particles.push({
+      x: wx, y: wy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      r: 3 + Math.random() * 3, life: 0.42, maxLife: 0.42, color
+    });
+  }
+}
+
+function spawnGateBurst(wx, wy, color, label) {
+  if (popups.length < 16) {
+    popups.push({ x: wx, y: wy - 12, text: label, life: 0.75, color });
+  }
+  if (particles.length > 130) return;
+  const cnt = simSpeed > 5 ? 2 : 5;
+  for (let i = 0; i < cnt; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = 28 + Math.random() * 44;
+    particles.push({
+      x: wx, y: wy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+      r: 2.3, life: 0.42, maxLife: 0.42, color, glow: true
+    });
+  }
+}
+
+function spawnSaleFX(wx, wy, value) {
+  if (popups.length < 18) {
+    popups.push({ x: wx + (Math.random() - 0.5) * 10, y: wy - 12, text: `+${fmtNum(value)}🪙`, life: 0.9, color: '#ffd15c' });
+  }
+  if (particles.length < 120) {
+    const cnt = simSpeed > 5 ? 2 : 5;
+    for (let i = 0; i < cnt; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 25 + Math.random() * 45;
+      particles.push({
+        x: wx, y: wy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 14,
+        r: 2.4, life: 0.5, maxLife: 0.5, color: '#ffd15c', glow: true
+      });
+    }
+  }
+}
+
+// Передача предметов
+function tryPush(tx, ty, item, moveDir) {
+  if (!inBounds(tx, ty)) return false;
+  const target = grid[ty][tx].b;
+  if (!target) return false;
+
+  if ((target.type === 'belt' || isGate(target.type)) && !target.item) {
+    target.item = { ore: item.ore, val: item.val, mask: item.mask, p: 0, justMoved: true };
+    return true;
+  }
+
+  if (target.type === 'bridge') {
+    const isHoriz = (moveDir === 0 || moveDir === 2);
+    if (isHoriz && !target.itemH) {
+      target.itemH = { ore: item.ore, val: item.val, mask: item.mask, p: 0, dir: moveDir, justMoved: true };
+      return true;
+    }
+    if (!isHoriz && !target.itemV) {
+      target.itemV = { ore: item.ore, val: item.val, mask: item.mask, p: 0, dir: moveDir, justMoved: true };
+      return true;
+    }
+    return false;
+  }
+
+  if (target.type === 'hub') {
+    const val = Math.round(item.val * getPriceMult());
+    coins += val;
+    totalEarned += val;
+    delivered += 1;
+    target.pulse = 1;
+
+    const now = performance.now();
+    if (!firstSaleTime) firstSaleTime = now;
+    saleHistory.push({ t: now, val });
+
+    SFX.coin();
+    spawnSaleFX(tx * TILE + TILE / 2, ty * TILE + TILE / 2, val);
+
+    // Проверка цели
+    while (totalEarned >= getGoal(goalIdx).target) {
+      const g = getGoal(goalIdx);
+      coins += g.reward;
+      SFX.fanfare();
+      showToast(`Цель ${goalIdx + 1} выполнена! +${fmtNum(g.reward)}🪙`);
+      goalIdx++;
+      saveGame();
+    }
+    return true;
+  }
+
+  return false;
+}
+
+// Симуляция завода
+function stepFactory(dt, allowFX) {
+  const beltSpeed = 1.9 * getBeltMult();
+  const minerPeriod = 1.25 / getMinerMult();
+
+  for (let i = 0; i < activeCells.length; i++) {
+    const b = activeCells[i].b;
+    if (!b) continue;
+    if (b.item) b.item.justMoved = false;
+    if (b.itemH) b.itemH.justMoved = false;
+    if (b.itemV) b.itemV.justMoved = false;
+  }
+
+  for (let i = 0; i < activeCells.length; i++) {
+    const cell = activeCells[i];
+    const b = cell.b;
+    if (!b) continue;
+    const x = cell.x, y = cell.y;
+
+    if (b.pulse > 0) b.pulse = Math.max(0, b.pulse - dt * 4);
+
+    if (b.type === 'miner') {
+      b.timer += dt;
+      if (b.timer >= minerPeriod && cell.ore) {
+        const d = DIRS[b.dir];
+        const fresh = { ore: cell.ore, val: ORE_INFO[cell.ore].baseVal, mask: 0 };
+        if (tryPush(x + d.dx, y + d.dy, fresh, b.dir)) {
+          b.timer = 0;
+          b.pulse = 0.65;
+        } else {
+          b.timer = minerPeriod;
+        }
+      }
+    } else if (b.type === 'belt' || isGate(b.type)) {
+      if (b.item && !b.item.justMoved) {
+        const prevP = b.item.p;
+        b.item.p += dt * beltSpeed;
+
+        // Пролёт через арку-апгрейдер в центре клетки (p >= 0.5)
+        if (isGate(b.type) && prevP < 0.5 && b.item.p >= 0.5) {
+          const cfg = GATE_CFG[b.type];
+          if ((b.item.mask & cfg.bit) === 0) {
+            b.item.mask |= cfg.bit;
+            b.item.val *= cfg.mult;
+            b.pulse = 1;
+            if (allowFX) {
+              SFX.gate(cfg.mult);
+              spawnGateBurst(x * TILE + TILE / 2, y * TILE + TILE / 2, cfg.color, cfg.label);
+            }
+          }
+        }
+
+        if (b.item.p >= 1) {
+          const d = DIRS[b.dir];
+          if (tryPush(x + d.dx, y + d.dy, b.item, b.dir)) b.item = null;
+          else b.item.p = 0.94;
+        }
+      }
+    } else if (b.type === 'bridge') {
+      if (b.itemH && !b.itemH.justMoved) {
+        b.itemH.p += dt * beltSpeed * 1.15;
+        if (b.itemH.p >= 1) {
+          const d = DIRS[b.itemH.dir];
+          if (tryPush(x + d.dx, y + d.dy, b.itemH, b.itemH.dir)) b.itemH = null;
+          else b.itemH.p = 0.94;
+        }
+      }
+      if (b.itemV && !b.itemV.justMoved) {
+        b.itemV.p += dt * beltSpeed * 1.15;
+        if (b.itemV.p >= 1) {
+          const d = DIRS[b.itemV.dir];
+          if (tryPush(x + d.dx, y + d.dy, b.itemV, b.itemV.dir)) b.itemV = null;
+          else b.itemV.p = 0.94;
+        }
+      }
+    }
+  }
+}
+
+function update(dt) {
+  if (dayCycleEnabled) dayTime = (dayTime + dt / 95) % 1;
+
+  const totalSimDt = dt * simSpeed;
+  const maxStep = 0.032;
+  const steps = Math.min(35, Math.max(1, Math.ceil(totalSimDt / maxStep)));
+  const subDt = totalSimDt / steps;
+  simTime += totalSimDt;
+
+  const prevCoins = coins;
+  for (let s = 0; s < steps; s++) {
+    stepFactory(subDt, s === 0);
+  }
+  if (coins !== prevCoins) updateHUD();
+
+  const fxDt = dt * Math.min(3, simSpeed);
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx * fxDt; p.y += p.vy * fxDt; p.life -= fxDt;
+    if (p.life <= 0) particles.splice(i, 1);
+  }
+  for (let i = popups.length - 1; i >= 0; i--) {
+    const pop = popups[i];
+    pop.y -= dt * 34; pop.life -= dt;
+    if (pop.life <= 0) popups.splice(i, 1);
+  }
+  for (let i = rings.length - 1; i >= 0; i--) {
+    const r = rings[i];
+    r.life -= dt;
+    if (r.life <= 0) rings.splice(i, 1);
+  }
+}
+
+function isNightAmount() {
+  if (!dayCycleEnabled) return 0;
+  const n = (Math.sin((dayTime - 0.5) * Math.PI * 2) + 1) / 2;
+  return Math.max(0, (n - 0.35) / 0.65) * 0.48;
+}
+
+function getBeltCurveInDir(x, y, outDir) {
+  const backDir = (outDir + 2) % 4;
+  const bd = DIRS[backDir];
+  if (inBounds(x + bd.dx, y + bd.dy)) {
+    const nb = grid[y + bd.dy][x + bd.dx].b;
+    if (nb && (nb.dir === outDir || nb.type === 'bridge')) return null;
+  }
+  for (const side of [(outDir + 1) % 4, (outDir + 3) % 4]) {
+    const sd = DIRS[side];
+    if (inBounds(x + sd.dx, y + sd.dy)) {
+      const nb = grid[y + sd.dy][x + sd.dx].b;
+      if (nb && nb.type !== 'hub' && (nb.dir === (side + 2) % 4 || nb.type === 'bridge')) return side;
+    }
+  }
+  return null;
+}
+
+function draw(now) {
+  const t = simTime;
+  const realT = now * 0.001;
+  ctx.fillStyle = '#141311';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.save();
+  ctx.translate(cam.x, cam.y);
+  ctx.scale(cam.zoom, cam.zoom);
+
+  ctx.drawImage(bgCanvas, 0, 0);
+
+  if (cam.zoom < 0.72) {
+    ctx.strokeStyle = 'rgba(255, 240, 210, 0.06)';
+    ctx.lineWidth = 1 / cam.zoom;
+    ctx.beginPath();
+    for (let x = 0; x <= GRID_W; x++) { ctx.moveTo(x * TILE, 0); ctx.lineTo(x * TILE, GRID_H * TILE); }
+    for (let y = 0; y <= GRID_H; y++) { ctx.moveTo(0, y * TILE); ctx.lineTo(GRID_W * TILE, y * TILE); }
+    ctx.stroke();
+  }
+
+  ctx.strokeStyle = '#52473a';
+  ctx.lineWidth = Math.max(2, 2.5 / cam.zoom);
+  ctx.strokeRect(-1.5, -1.5, GRID_W * TILE + 3, GRID_H * TILE + 3);
+
+  const minX = Math.max(0, Math.floor(-cam.x / cam.zoom / TILE) - 1);
+  const minY = Math.max(0, Math.floor(-cam.y / cam.zoom / TILE) - 1);
+  const maxX = Math.min(GRID_W - 1, Math.ceil((canvas.width - cam.x) / cam.zoom / TILE) + 1);
+  const maxY = Math.min(GRID_H - 1, Math.ceil((canvas.height - cam.y) / cam.zoom / TILE) + 1);
+
+  // 1. Ленты (включая подложки под арками)
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const b = grid[y][x].b;
+      if (b && (b.type === 'belt' || isGate(b.type))) {
+        const curveIn = b.type === 'belt' ? getBeltCurveInDir(x, y, b.dir) : null;
+        drawBelt(x * TILE, y * TILE, b.dir, curveIn, t);
+      }
+    }
+  }
+
+  // 2. Предметы на лентах и под арками
+  const glowingItems = [];
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const b = grid[y][x].b;
+      if (b && (b.type === 'belt' || isGate(b.type)) && b.item) {
+        const cx = x * TILE + TILE / 2, cy = y * TILE + TILE / 2;
+        const outD = DIRS[b.dir];
+        const curveIn = b.type === 'belt' ? getBeltCurveInDir(x, y, b.dir) : null;
+        const p = b.item.p;
+        let ix, iy;
+        if (curveIn !== null) {
+          const inD = DIRS[curveIn];
+          const sx = cx + inD.dx * (TILE / 2), sy = cy + inD.dy * (TILE / 2);
+          const ex = cx + outD.dx * (TILE / 2), ey = cy + outD.dy * (TILE / 2);
+          const u = 1 - p;
+          ix = u * u * sx + 2 * u * p * cx + p * p * ex;
+          iy = u * u * sy + 2 * u * p * cy + p * p * ey;
+        } else {
+          const off = (p - 0.5) * TILE;
+          ix = cx + outD.dx * off;
+          iy = cy + outD.dy * off;
+        }
+        drawItem(ix, iy, b.item, realT);
+        if (b.item.mask >= 4) glowingItems.push({ x: ix, y: iy, mask: b.item.mask });
+      }
+    }
+  }
+
+  // 3. Арки-апгрейдеры, мосты, буры и склады поверх предметов
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const b = grid[y][x].b;
+      if (!b || b.type === 'belt') continue;
+      const px = x * TILE, py = y * TILE;
+      if (b.type === 'bridge') drawBridge(px, py, b, realT);
+      else if (isGate(b.type)) drawGate(px, py, b, realT);
+      else if (b.type === 'miner') drawMiner(px, py, b, t);
+      else if (b.type === 'hub') drawHub(px, py, b, realT);
+    }
+  }
+
+  // Подсветка клетки под пальцем
+  if (hoverCell && inBounds(hoverCell.x, hoverCell.y) && currentTool !== 'pan') {
+    const hx = hoverCell.x * TILE, hy = hoverCell.y * TILE;
+    const isDanger = currentTool === 'delete' || currentTool === 'delete_track';
+    ctx.strokeStyle = isDanger ? '#ef4444' : '#fbbf24';
+    ctx.fillStyle = isDanger ? 'rgba(239,68,68,0.18)' : 'rgba(251,191,36,0.18)';
+    ctx.lineWidth = Math.max(2, 2.5 / cam.zoom);
+    ctx.fillRect(hx + 1, hy + 1, TILE - 2, TILE - 2);
+    ctx.strokeRect(hx + 1, hy + 1, TILE - 2, TILE - 2);
+  }
+
+  for (const r of rings) {
+    const k = 1 - r.life / r.maxLife;
+    ctx.strokeStyle = r.color;
+    ctx.globalAlpha = (1 - k) * 0.75;
+    ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r + (r.maxR - r.r) * k, 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  for (const p of particles) {
+    if (p.glow) continue;
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife) * 0.85;
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+
+  // Ночной фильтр
+  const night = isNightAmount();
+  if (night > 0.01) {
+    ctx.fillStyle = `rgba(10, 14, 32, ${night.toFixed(3)})`;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  // Свечение арок, прокачанных предметов и искр поверх ночи
+  ctx.save();
+  ctx.translate(cam.x, cam.y);
+  ctx.scale(cam.zoom, cam.zoom);
+
+  ctx.globalCompositeOperation = 'lighter';
+  for (let y = minY; y <= maxY; y++) {
+    for (let x = minX; x <= maxX; x++) {
+      const b = grid[y][x].b;
+      if (!b) continue;
+      const cx = x * TILE + TILE / 2, cy = y * TILE + TILE / 2;
+      if (isGate(b.type)) {
+        const cfg = GATE_CFG[b.type];
+        const boost = b.pulse * 0.25;
+        drawGlow(cx, cy, 32 + night * 32 + b.pulse * 12, `${cfg.glow}${(0.2 + night * 0.55 + boost).toFixed(2)})`);
+      } else if (b.type === 'hub' && night > 0.04) {
+        drawGlow(cx, cy, 42 + night * 34, `rgba(246, 196, 83, ${night * 0.6})`);
+      }
+    }
+  }
+  for (const gi of glowingItems) {
+    const col = (gi.mask & 8) ? 'rgba(232,121,249,' : 'rgba(56,189,248,';
+    drawGlow(gi.x, gi.y, 16 + night * 10, `${col}${(0.22 + night * 0.45).toFixed(2)})`);
+  }
+  for (const p of particles) {
+    if (!p.glow) continue;
+    ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+    ctx.fillStyle = p.color;
+    ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.globalAlpha = 1;
+
+  ctx.font = 'bold 13px sans-serif';
+  ctx.textAlign = 'center';
+  for (const pop of popups) {
+    ctx.globalAlpha = Math.max(0, pop.life);
+    ctx.fillStyle = '#14100c'; ctx.fillText(pop.text, pop.x + 1, pop.y + 1);
+    ctx.fillStyle = pop.color || '#ffd15c'; ctx.fillText(pop.text, pop.x, pop.y);
+  }
+  ctx.globalAlpha = 1;
+  ctx.restore();
+}
+
+function drawGlow(x, y, radius, color) {
+  const g = ctx.createRadialGradient(x, y, 2, x, y, radius);
+  g.addColorStop(0, color); g.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawBelt(px, py, dir, curveIn, t) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  if (curveIn !== null) {
+    const inD = DIRS[curveIn], outD = DIRS[dir];
+    const sx = cx + inD.dx * (TILE / 2), sy = cy + inD.dy * (TILE / 2);
+    const ex = cx + outD.dx * (TILE / 2), ey = cy + outD.dy * (TILE / 2);
+
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#221f1b'; ctx.lineWidth = 36;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#5c544a'; ctx.lineWidth = 33;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#33302d'; ctx.lineWidth = 27;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.strokeStyle = '#e0a93e'; ctx.lineWidth = 3;
+    ctx.setLineDash([5, 11]);
+    ctx.lineDashOffset = -(t * 42 * getBeltMult());
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo(cx, cy, ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(DIRS[dir].angle);
+  ctx.fillStyle = '#221f1b'; ctx.fillRect(-TILE / 2, -18, TILE, 36);
+  ctx.fillStyle = '#5c544a'; ctx.fillRect(-TILE / 2, -17, TILE, 34);
+  ctx.fillStyle = '#33302d'; ctx.fillRect(-TILE / 2, -13.5, TILE, 27);
+
+  const shift = ((t * 42 * getBeltMult()) % 16);
+  ctx.strokeStyle = 'rgba(255,255,255,0.06)'; ctx.lineWidth = 2;
+  for (let x = -TILE / 2 - 16 + shift; x < TILE / 2 + 8; x += 16) {
+    ctx.beginPath(); ctx.moveTo(x, -12); ctx.lineTo(x, 12); ctx.stroke();
+  }
+  ctx.strokeStyle = '#e0a93e'; ctx.lineWidth = 2.4;
+  for (let x = -TILE / 2 - 16 + shift; x < TILE / 2 + 8; x += 16) {
+    ctx.beginPath();
+    ctx.moveTo(x - 4, -7); ctx.lineTo(x + 3, 0); ctx.lineTo(x - 4, 7);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Арка-апгрейдер поверх ленты
+function drawGate(px, py, b, t) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  const cfg = GATE_CFG[b.type];
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  const s = 1 + b.pulse * 0.08;
+  ctx.scale(s, s);
+  ctx.rotate(DIRS[b.dir].angle);
+
+  // Боковые опоры арки (по бокам от ленты, чтобы предмет красиво пролетал внутри)
+  ctx.fillStyle = '#1b1815';
+  ctx.fillRect(-13, -22, 26, 9);
+  ctx.fillRect(-13, 13, 26, 9);
+  ctx.fillStyle = cfg.body;
+  ctx.fillRect(-11, -21, 22, 7);
+  ctx.fillRect(-11, 14, 22, 7);
+
+  // Верхняя перекладина (мост-сканер)
+  ctx.fillStyle = cfg.body;
+  ctx.strokeStyle = '#141210';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.roundRect(-8, -20, 16, 40, 4);
+  ctx.fill(); ctx.stroke();
+
+  // Светящаяся энергетическая полоса по центру арки
+  ctx.fillStyle = cfg.color;
+  ctx.globalAlpha = 0.75 + Math.sin(t * 9) * 0.25;
+  ctx.fillRect(-2.5, -16, 5, 32);
+  ctx.globalAlpha = 1;
+
+  // Стрелка направления
+  ctx.fillStyle = cfg.color;
+  ctx.beginPath();
+  ctx.moveTo(8, -5); ctx.lineTo(14, 0); ctx.lineTo(8, 5); ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Яркий бейдж множителя прямо на арке (всегда ровный, не переворачивается)
+  ctx.save();
+  ctx.translate(cx, cy - 15);
+  ctx.fillStyle = 'rgba(18, 16, 14, 0.92)';
+  ctx.strokeStyle = cfg.color;
+  ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(-14, -8, 28, 15, 5); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = cfg.color;
+  ctx.font = 'bold 10px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(cfg.label, 0, 0);
+  ctx.restore();
+}
+
+function drawBridge(px, py, b, t) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  const horizOnTop = (b.dir % 2 === 0);
+  const lowerItem = horizOnTop ? b.itemV : b.itemH;
+  const upperItem = horizOnTop ? b.itemH : b.itemV;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (horizOnTop) ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = '#242220'; ctx.fillRect(-TILE / 2, -14, TILE, 28);
+  ctx.fillStyle = '#383430';
+  ctx.fillRect(-TILE / 2, -16, TILE, 2.5);
+  ctx.fillRect(-TILE / 2, 13.5, TILE, 2.5);
+  ctx.restore();
+
+  if (lowerItem) {
+    const d = DIRS[lowerItem.dir];
+    const off = (lowerItem.p - 0.5) * TILE;
+    ctx.save(); ctx.globalAlpha = 0.72;
+    drawItem(cx + d.dx * off, cy + d.dy * off, lowerItem, t);
+    ctx.restore();
+  }
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  if (!horizOnTop) ctx.rotate(Math.PI / 2);
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(-TILE / 2 + 4, -13, TILE - 8, 30);
+  ctx.fillStyle = '#525b66'; ctx.fillRect(-TILE / 2, -15, TILE, 30);
+  ctx.fillStyle = '#3d444d'; ctx.fillRect(-TILE / 2, -11, TILE, 22);
+  ctx.fillStyle = '#7c8794';
+  ctx.fillRect(-TILE / 2, -16, TILE, 3.5); ctx.fillRect(-TILE / 2, 12.5, TILE, 3.5);
+  ctx.fillStyle = '#eab308';
+  ctx.fillRect(-14, -16, 6, 3.5); ctx.fillRect(8, -16, 6, 3.5);
+  ctx.fillRect(-14, 12.5, 6, 3.5); ctx.fillRect(8, 12.5, 6, 3.5);
+  ctx.fillStyle = '#2c3138';
+  ctx.fillRect(-TILE / 2, -17, 4, 34); ctx.fillRect(TILE / 2 - 4, -17, 4, 34);
+  ctx.restore();
+
+  if (upperItem) {
+    const d = DIRS[upperItem.dir];
+    const off = (upperItem.p - 0.5) * TILE;
+    ctx.save();
+    ctx.translate(cx + d.dx * off, cy + d.dy * off - 2);
+    ctx.scale(1.08, 1.08);
+    drawItem(0, 0, upperItem, t);
+    ctx.restore();
+  }
+}
+
+// Визуальная эволюция предмета от руды до плазменной звезды
+function drawItem(x, y, item, t) {
+  const oi = ORE_INFO[item.ore] || ORE_INFO.iron;
+  const m = item.mask;
+  ctx.save();
+  ctx.translate(x, y);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.38)';
+  ctx.beginPath(); ctx.ellipse(0, 5, 8, 4, 0, 0, Math.PI * 2); ctx.fill();
+
+  // Определяем цвет по самой крутой пройденной арке
+  let fill = oi.itemColor;
+  let stroke = oi.border;
+  if (m & 8) { fill = '#f0abfc'; stroke = '#a21caf'; }
+  else if (m & 4) { fill = '#38bdf8'; stroke = '#0369a1'; }
+  else if (m & 1) { fill = '#fbbf24'; stroke = '#b45309'; }
+
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  ctx.lineWidth = 1.6;
+
+  if (m & 8) {
+    // Плазменная звезда (вращается)
+    ctx.rotate(t * 4);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const r = i % 2 === 0 ? 9 : 4.2;
+      const a = (i * Math.PI) / 4;
+      if (i === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+      else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.beginPath(); ctx.arc(0, 0, 2.6, 0, Math.PI * 2); ctx.fill();
+  } else if (m & 4) {
+    // Неоновый кристалл
+    ctx.beginPath();
+    ctx.moveTo(0, -8.5); ctx.lineTo(7, 0); ctx.lineTo(0, 8.5); ctx.lineTo(-7, 0);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#e0f2fe';
+    ctx.beginPath(); ctx.arc(0, -1, 2.5, 0, Math.PI * 2); ctx.fill();
+  } else if (m & 2) {
+    // Штампованный слиток после Пресса
+    ctx.beginPath(); ctx.roundRect(-8.5, -5.5, 17, 11, 3); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.fillRect(-5.5, -3.5, 11, 2.5);
+  } else {
+    // Руда (если прошла Печь — раскалённая золотая)
+    ctx.beginPath();
+    ctx.moveTo(-7, 2); ctx.lineTo(-4, -6); ctx.lineTo(5, -5);
+    ctx.lineTo(7, 3); ctx.lineTo(0, 6); ctx.closePath();
+    ctx.fill(); ctx.stroke();
+    ctx.fillStyle = (m & 1) ? '#fef08a' : 'rgba(255,255,255,0.35)';
+    ctx.fillRect(-3, -4, 4, 2.5);
+  }
+  ctx.restore();
+}
+
+function drawShadow(cx, cy, r) {
+  ctx.fillStyle = 'rgba(0,0,0,0.36)';
+  ctx.beginPath(); ctx.ellipse(cx + 2.5, cy + 4.5, r, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawMiner(px, py, b, t) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  drawShadow(cx, cy, 20);
+  ctx.save();
+  ctx.translate(cx, cy);
+  const s = 1 + b.pulse * 0.06; ctx.scale(s, s);
+  ctx.fillStyle = '#6b5842'; ctx.strokeStyle = '#221c16'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.roundRect(-19, -19, 38, 38, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#4d3f30'; ctx.beginPath(); ctx.roundRect(-15, -15, 30, 30, 5); ctx.fill();
+  ctx.fillStyle = '#a18c72';
+  for (const [rx, ry] of [[-13,-13],[13,-13],[-13,13],[13,13]]) {
+    ctx.beginPath(); ctx.arc(rx, ry, 1.8, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save();
+  ctx.rotate(DIRS[b.dir].angle);
+  ctx.fillStyle = '#f59e0b';
+  ctx.beginPath(); ctx.moveTo(12, -5); ctx.lineTo(20, 0); ctx.lineTo(12, 5); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.rotate(t * 4.5 * getMinerMult());
+  ctx.fillStyle = '#9aa8b6'; ctx.strokeStyle = '#2c343b'; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.arc(0, 0, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#323a42'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(-7.5, 0); ctx.lineTo(7.5, 0); ctx.moveTo(0, -7.5); ctx.lineTo(0, 7.5); ctx.stroke();
+  ctx.fillStyle = '#e2e8f0'; ctx.beginPath(); ctx.arc(0, 0, 3, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+function drawHub(px, py, b, t) {
+  const cx = px + TILE / 2, cy = py + TILE / 2;
+  drawShadow(cx, cy, 21);
+  ctx.save();
+  ctx.translate(cx, cy);
+  const s = 1 + b.pulse * 0.1; ctx.scale(s, s);
+  ctx.fillStyle = '#354552'; ctx.strokeStyle = '#f6c453'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.roundRect(-20, -20, 40, 40, 8); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = `rgba(246, 196, 83, ${0.25 + Math.sin(t * 4) * 0.15})`; ctx.lineWidth = 1.5;
+  ctx.beginPath(); ctx.roundRect(-14, -14, 28, 28, 5); ctx.stroke();
+  ctx.fillStyle = '#f6c453'; ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🪙', 0, 1);
+  ctx.restore();
+}
+
+// --- Управление ---
+function screenToGrid(sx, sy) {
+  return {
+    x: Math.floor((sx - cam.x) / cam.zoom / TILE),
+    y: Math.floor((sy - cam.y) / cam.zoom / TILE)
+  };
+}
+
+const pointers = new Map();
+let lastCell = null;
+let pinchDist = null;
+let pinchMid = null;
+let panStart = null;
+let tapOrigin = null;
+let panMoved = false;
+let wasMultiTouch = false;
+
+function stepToolSingleCell(gx, gy) {
+  if (!inBounds(gx, gy)) return;
+
+  if (currentTool === 'delete') {
+    removeBuilding(gx, gy);
+  } else if (currentTool === 'delete_track') {
+    deleteSmartTrack(gx, gy);
+  } else if (currentTool === 'belt') {
+    let moveDir = currentDir;
+    if (lastCell && (lastCell.x !== gx || lastCell.y !== gy)) {
+      const dx = gx - lastCell.x, dy = gy - lastCell.y;
+      if (Math.abs(dx) + Math.abs(dy) === 1) {
+        const dir = DIRS.findIndex(d => d.dx === dx && d.dy === dy);
+        if (dir !== -1) {
+          moveDir = dir;
+          currentDir = dir;
+          rotateBtn.textContent = DIRS[currentDir].arrow;
+          const prevB = grid[lastCell.y][lastCell.x].b;
+          if (prevB && prevB.type === 'belt') placeBuilding(lastCell.x, lastCell.y, 'belt', dir);
+        }
+      }
+      const existing = grid[gy][gx].b;
+      if (existing && (existing.type === 'belt' || isGate(existing.type)) && (existing.dir % 2) !== (moveDir % 2)) {
+        if (placeBuilding(gx, gy, 'bridge', moveDir, false, 'bridge')) {
+          showToast('Авто-мостик 🌉');
+        }
+        lastCell = { x: gx, y: gy };
+        return;
+      }
+    }
+    placeBuilding(gx, gy, 'belt', moveDir);
+  } else if (currentTool !== 'pan') {
+    placeBuilding(gx, gy, currentTool, currentDir);
+  }
+  lastCell = { x: gx, y: gy };
+}
+
+function handleToolInterpolated(tx, ty) {
+  if (!lastCell || !BRUSH_TOOLS.has(currentTool)) {
+    stepToolSingleCell(tx, ty);
+    return;
+  }
+  let cx = lastCell.x, cy = lastCell.y;
+  let guard = 0;
+  while ((cx !== tx || cy !== ty) && guard++ < 40) {
+    const dx = tx - cx, dy = ty - cy;
+    if (Math.abs(dx) >= Math.abs(dy)) cx += Math.sign(dx);
+    else cy += Math.sign(dy);
+    stepToolSingleCell(cx, cy);
+  }
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  SFX.unlock();
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2) {
+    wasMultiTouch = true;
+    hoverCell = null;
+    if (activeStroke && (performance.now() - strokeStartTime) < 200 && activeStroke.cells.size <= 1) {
+      revertActiveStroke();
+    } else {
+      commitStroke();
+    }
+    const pts = [...pointers.values()];
+    pinchDist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    pinchMid = { x: (pts[0].x + pts[1].x) / 2, y: (pts[0].y + pts[1].y) / 2 };
+    lastCell = null; panStart = null; panMoved = true;
+    return;
+  }
+
+  if (pointers.size === 1) {
+    wasMultiTouch = false;
+    const g = screenToGrid(e.clientX, e.clientY);
+    hoverCell = g;
+    if (BRUSH_TOOLS.has(currentTool)) {
+      strokeStartTime = performance.now();
+      beginStroke();
+      lastCell = null;
+      handleToolInterpolated(g.x, g.y);
+    } else {
+      panStart = { x: e.clientX - cam.x, y: e.clientY - cam.y };
+      tapOrigin = { x: e.clientX, y: e.clientY };
+      panMoved = false;
+    }
+  }
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  if (pointers.size === 2) {
+    const pts = [...pointers.values()];
+    const dist = Math.hypot(pts[0].x - pts[1].x, pts[0].y - pts[1].y);
+    const midX = (pts[0].x + pts[1].x) / 2;
+    const midY = (pts[0].y + pts[1].y) / 2;
+    if (pinchMid) { cam.x += midX - pinchMid.x; cam.y += midY - pinchMid.y; }
+    if (pinchDist && pinchDist > 5) {
+      const factor = dist / pinchDist;
+      const newZoom = Math.min(2.2, Math.max(0.42, cam.zoom * factor));
+      cam.x = midX - (midX - cam.x) * (newZoom / cam.zoom);
+      cam.y = midY - (midY - cam.y) * (newZoom / cam.zoom);
+      cam.zoom = newZoom;
+    }
+    pinchDist = dist; pinchMid = { x: midX, y: midY };
+    return;
+  }
+
+  if (wasMultiTouch) return;
+  const g = screenToGrid(e.clientX, e.clientY);
+  hoverCell = g;
+
+  if (BRUSH_TOOLS.has(currentTool)) {
+    if (!lastCell || lastCell.x !== g.x || lastCell.y !== g.y) {
+      handleToolInterpolated(g.x, g.y);
+    }
+  } else if (panStart) {
+    if (!panMoved && tapOrigin && Math.hypot(e.clientX - tapOrigin.x, e.clientY - tapOrigin.y) > 9) {
+      panMoved = true;
+      hoverCell = null;
+    }
+    if (panMoved) {
+      cam.x = e.clientX - panStart.x;
+      cam.y = e.clientY - panStart.y;
+    }
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (!wasMultiTouch && !panMoved && tapOrigin && pointers.size === 1) {
+    const g = screenToGrid(e.clientX, e.clientY);
+    if (currentTool === 'pan') {
+      rotateBuildingAt(g.x, g.y);
+    } else if (!BRUSH_TOOLS.has(currentTool)) {
+      beginStroke();
+      lastCell = null;
+      stepToolSingleCell(g.x, g.y);
+      commitStroke();
+    }
+  }
+
+  if (BRUSH_TOOLS.has(currentTool)) commitStroke();
+
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) { pinchDist = null; pinchMid = null; }
+  if (pointers.size === 0) {
+    panStart = null; lastCell = null; tapOrigin = null;
+    panMoved = false; wasMultiTouch = false; hoverCell = null;
+  }
+});
+
+canvas.addEventListener('pointercancel', (e) => {
+  commitStroke();
+  pointers.delete(e.pointerId);
+  pinchDist = null; pinchMid = null; panStart = null;
+  lastCell = null; tapOrigin = null; panMoved = false; wasMultiTouch = false; hoverCell = null;
+});
+
+// UI события
+document.querySelectorAll('.tool-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    SFX.unlock(); SFX.rotate();
+    document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    currentTool = btn.dataset.tool;
+  });
+});
+
+rotateBtn.addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  currentDir = (currentDir + 1) % 4;
+  rotateBtn.textContent = DIRS[currentDir].arrow;
+});
+
+undoBtn.addEventListener('click', () => { SFX.unlock(); performUndo(); });
+
+speedBtn.addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  speedIdx = (speedIdx + 1) % SPEED_LEVELS.length;
+  simSpeed = SPEED_LEVELS[speedIdx];
+  speedBtn.textContent = simSpeed + 'x';
+  speedBtn.classList.remove('turbo', 'hyper');
+  if (simSpeed >= 25) speedBtn.classList.add('hyper');
+  else if (simSpeed >= 3) speedBtn.classList.add('turbo');
+  showToast(simSpeed === 1 ? 'Обычная скорость (1x)' : `Спидхак ${simSpeed}x 🚀`);
+});
+
+zoomBtn.addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  const midX = canvas.width / 2, midY = canvas.height / 2;
+  const targetZoom = cam.zoom > 0.85 ? 0.56 : 1.12;
+  cam.x = midX - (midX - cam.x) * (targetZoom / cam.zoom);
+  cam.y = midY - (midY - cam.y) * (targetZoom / cam.zoom);
+  cam.zoom = targetZoom;
+});
+
+zenBtn.addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  const isZen = document.body.classList.toggle('zen-mode');
+  zenBtn.textContent = isZen ? '🙈' : '👁️';
+  showToast(isZen ? 'Панели скрыты' : 'Панели показаны');
+});
+
+fsBtn.addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  const docEl = document.documentElement;
+  if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+    const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (req) req.call(docEl).catch(() => showToast('Браузер ограничил фуллскрин'));
+    else showToast('Фуллскрин не поддерживается');
+  } else {
+    const ex = document.exitFullscreen || document.webkitExitFullscreen;
+    if (ex) ex.call(document);
+  }
+});
+
+document.addEventListener('fullscreenchange', () => {
+  fsBtn.textContent = document.fullscreenElement ? '🗗' : '⛶';
+  resize();
+});
+
+timeBtn.addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  dayCycleEnabled = !dayCycleEnabled;
+  if (!dayCycleEnabled) dayTime = 0.22;
+  updateHUD(); saveGame();
+  showToast(dayCycleEnabled ? 'Смена дня и ночи включена' : 'Вечный день включён');
+});
+
+soundBtn.addEventListener('click', () => {
+  SFX.unlock();
+  soundEnabled = !soundEnabled;
+  if (soundEnabled) SFX.rotate();
+  updateHUD(); saveGame();
+  showToast(soundEnabled ? 'Звук включён' : 'Звук выключен');
+});
+
+document.getElementById('upg-btn').addEventListener('click', () => {
+  SFX.unlock(); SFX.rotate();
+  renderUpgradesModal();
+  modalBackdrop.classList.add('open');
+});
+document.getElementById('close-modal').addEventListener('click', () => modalBackdrop.classList.remove('open'));
+modalBackdrop.addEventListener('click', (e) => {
+  if (e.target === modalBackdrop) modalBackdrop.classList.remove('open');
+});
+
+document.getElementById('reset-save').addEventListener('click', () => {
+  if (confirm('Точно сбросить весь завод и начать с нуля?')) {
+    localStorage.removeItem(SAVE_KEY);
+    location.reload();
+  }
+});
+
+function resize() {
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+
+// Старт
+loadGame();
+resize();
+updateHUD();
+
+cam.zoom = Math.min(1.15, window.innerWidth / (10.5 * TILE));
+cam.x = window.innerWidth / 2 - (9.8 * TILE) * cam.zoom;
+cam.y = window.innerHeight / 2 - (11.2 * TILE) * cam.zoom;
+
+setInterval(saveGame, 4000);
+setInterval(updateIncomeRate, 600);
+
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw(now);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

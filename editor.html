@@ -1,0 +1,1320 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Редактор трасс — Лесная Доставка</title>
+<style>
+  :root {
+    --bg: #141a24;
+    --panel: #1d2636;
+    --panel2: #273449;
+    --border: #3d4f6b;
+    --text: #eef4ff;
+    --muted: #9eb0c9;
+    --accent: #f5b942;
+    --green: #4caf50;
+    --red: #e05252;
+    --blue: #4aa8ff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+    touch-action: none;
+  }
+
+  /* Top Toolbar */
+  .topbar {
+    display: flex; align-items: center; gap: 5px;
+    padding: 5px calc(8px + env(safe-area-inset-right)) 5px calc(8px + env(safe-area-inset-left));
+    background: var(--panel);
+    border-bottom: 1.5px solid var(--border);
+    overflow-x: auto; flex-shrink: 0;
+    scrollbar-width: none;
+  }
+  .topbar::-webkit-scrollbar { display: none; }
+
+  .sel {
+    background: var(--panel2); color: var(--text);
+    border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 5px 7px; font-size: 12.5px; font-weight: 700;
+    max-width: 165px; flex-shrink: 0;
+  }
+  .btn {
+    background: var(--panel2); color: var(--text);
+    border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 5px 9px; font-size: 12.5px; font-weight: 700;
+    cursor: pointer; white-space: nowrap; flex-shrink: 0;
+    display: inline-flex; align-items: center; gap: 4px;
+  }
+  .btn:active { transform: scale(0.95); }
+  .btn.active { border-color: var(--accent); background: #3b3222; color: #ffe7a8; }
+  .btn.save { background: #265931; border-color: #62b872; color: #e2ffe8; }
+  .btn.save.dirty { background: #8c5a18; border-color: var(--accent); color: #fff4d1; animation: pulseSave 1.4s infinite; }
+  .btn.play { background: #1e4b75; border-color: var(--blue); color: #e0f3ff; }
+  .btn.danger { background: #5e2323; border-color: var(--red); color: #ffd9d9; }
+  .btn:disabled { opacity: 0.38; }
+  @keyframes pulseSave {
+    0%, 100% { box-shadow: 0 0 0 rgba(245,185,66,0); }
+    50% { box-shadow: 0 0 10px rgba(245,185,66,0.55); }
+  }
+
+  /* Canvas Workspace */
+  .workspace {
+    position: relative; flex: 1; min-height: 0; overflow: hidden;
+    background: #0f1622;
+  }
+  #edCanvas {
+    display: block; width: 100%; height: 100%;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    touch-action: none;
+  }
+  .coord-badge {
+    position: absolute; top: 6px; left: calc(8px + env(safe-area-inset-left));
+    background: rgba(18, 24, 34, 0.8);
+    border: 1px solid rgba(61, 79, 107, 0.75);
+    border-radius: 7px; padding: 2px 7px;
+    font-size: 10.5px; color: var(--muted); pointer-events: none;
+  }
+  .float-actions {
+    position: absolute; top: 6px; right: calc(8px + env(safe-area-inset-right));
+    display: flex; gap: 4px;
+  }
+  .float-btn {
+    background: rgba(31, 41, 55, 0.85);
+    border: 1.5px solid var(--border);
+    color: var(--text); border-radius: 8px;
+    width: 32px; height: 28px; font-size: 14px; font-weight: 800;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .float-btn:active { background: #3b4f6e; }
+
+  /* Interactive Minimap Strip */
+  .minimap-bar {
+    height: 18px; flex-shrink: 0;
+    background: #101723;
+    border-top: 1px solid #2a3950;
+    padding: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left);
+    position: relative;
+    cursor: pointer;
+    touch-action: none;
+  }
+  #miniCanvas {
+    display: block; width: 100%; height: 100%;
+    touch-action: none;
+  }
+
+  /* Bottom Palette */
+  .palette-wrap {
+    background: var(--panel);
+    border-top: 1.5px solid var(--border);
+    padding: 5px calc(8px + env(safe-area-inset-right)) calc(5px + env(safe-area-inset-bottom)) calc(8px + env(safe-area-inset-left));
+    flex-shrink: 0;
+  }
+  .palette-wrap.collapsed { display: none; }
+  .palette {
+    display: flex; gap: 5px; overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .palette::-webkit-scrollbar { display: none; }
+  .tile-btn {
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-width: 54px; height: 46px; padding: 3px 4px;
+    background: var(--panel2); border: 2px solid var(--border);
+    border-radius: 9px; color: var(--text); cursor: pointer; flex-shrink: 0;
+    gap: 1px; position: relative;
+  }
+  .tile-btn.active {
+    border-color: var(--accent);
+    background: #3d3320;
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+  .tile-btn .ti { font-size: 16px; line-height: 1; }
+  .tile-btn .tl { font-size: 9px; color: var(--muted); white-space: nowrap; font-weight: 700; }
+  .tile-btn.active .tl { color: #ffe7a8; }
+  .tile-btn .tc {
+    position: absolute; top: 1px; right: 3px;
+    font-size: 8.5px; font-weight: 800; opacity: 0.65; font-family: monospace;
+  }
+
+  /* Compact landscape phone optimization */
+  @media (max-height: 460px) {
+    .topbar { padding-top: 3px; padding-bottom: 3px; gap: 4px; }
+    .sel { padding: 4px 6px; font-size: 11.5px; max-width: 140px; }
+    .btn { padding: 4px 7px; font-size: 11.5px; }
+    .minimap-bar { height: 14px; }
+    .palette-wrap { padding-top: 3px; padding-bottom: calc(3px + env(safe-area-inset-bottom)); }
+    .tile-btn { min-width: 48px; height: 38px; }
+    .tile-btn .ti { font-size: 14px; }
+    .tile-btn .tl { font-size: 8.5px; }
+  }
+
+  /* Modal */
+  .modal-bg {
+    position: fixed; inset: 0; z-index: 50;
+    background: rgba(10, 14, 22, 0.72);
+    backdrop-filter: blur(3px);
+    display: flex; align-items: center; justify-content: center; padding: 14px;
+  }
+  .hidden { display: none !important; }
+  .modal {
+    width: min(440px, 95vw); max-height: 90vh; overflow-y: auto;
+    background: var(--panel); border: 2px solid var(--border);
+    border-radius: 16px; padding: 16px;
+    box-shadow: 0 16px 40px rgba(0,0,0,0.55);
+  }
+  .modal h3 { margin: 0 0 12px; font-size: 16px; color: var(--accent); }
+  .field { margin-bottom: 10px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+  .field input[type="text"], .field input[type="number"], .field input[type="password"] {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1.5px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-size: 13.5px; user-select: text; -webkit-user-select: text;
+  }
+  .row-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+  .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .chk-row {
+    display: flex; align-items: center; gap: 8px; margin: 8px 0;
+    font-size: 13px; cursor: pointer;
+  }
+  .chk-row input { width: 18px; height: 18px; }
+  .modal-actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+  .modal-actions .btn { flex: 1; justify-content: center; padding: 9px 10px; }
+
+  #toast {
+    position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+    background: rgba(17, 24, 36, 0.95); border: 2px solid var(--accent);
+    color: #fff4d1; padding: 7px 15px; border-radius: 99px;
+    font-size: 12.5px; font-weight: 700; z-index: 90; pointer-events: none;
+    white-space: nowrap; box-shadow: 0 6px 20px rgba(0,0,0,0.5);
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <select id="mapSelect" class="sel"></select>
+  <button id="btnFs" class="btn" title="На весь экран">⛶</button>
+  <button id="toolTap" class="btn active" title="Тап — поставить тайл, свайп — двигать карту">👆 Тап</button>
+  <button id="toolDraw" class="btn" title="Кисть (вести пальцем, чтобы рисовать линию)">✏️</button>
+  <button id="toolPan" class="btn" title="Только просмотр и движение (без рисования)">🖐️</button>
+  <button id="toolErase" class="btn" title="Ластик (вести пальцем)">🧹</button>
+  <button id="toolPick" class="btn" title="Пипетка (взять тайл с карты)">💉</button>
+  <button id="btnUndo" class="btn" title="Отменить" disabled>↩</button>
+  <button id="btnRedo" class="btn" title="Вернуть" disabled>↪</button>
+  <button id="btnFit" class="btn" title="Вместить все 12 строк по высоте">⤢</button>
+  <button id="btnLabels" class="btn active" title="Метки ловушек">👁️</button>
+  <button id="btnTogglePalette" class="btn" title="Скрыть/показать палитру">🎨</button>
+  <button id="btnSettings" class="btn" title="Настройки уровня">⚙️</button>
+  <button id="btnSave" class="btn save" title="Сохранить на сервер">💾</button>
+  <button id="btnTest" class="btn play" title="Тест уровня">▶ Тест</button>
+  <button id="btnDownload" class="btn" title="Скачать levels.js">⬇️</button>
+</div>
+
+<div class="workspace" id="workspace">
+  <canvas id="edCanvas"></canvas>
+  <div class="coord-badge" id="coordBadge">Трасса 1 • 70×12</div>
+  <div class="float-actions">
+    <button class="float-btn" id="panLeft" title="Сдвиг влево">◀</button>
+    <button class="float-btn" id="panRight" title="Сдвиг вправо">▶</button>
+  </div>
+</div>
+
+<div class="minimap-bar" id="minimapBar" title="Нажми или потяни для быстрого перехода по трассе">
+  <canvas id="miniCanvas"></canvas>
+</div>
+
+<div class="palette-wrap" id="paletteWrap">
+  <div class="palette" id="palette"></div>
+</div>
+
+<!-- Level Settings Modal -->
+<div id="settingsModal" class="modal-bg hidden">
+  <div class="modal">
+    <h3 id="settingsTitle">⚙️ Настройки трассы</h3>
+    <div id="speedrunSettings">
+      <div class="field">
+        <label>Название трассы</label>
+        <input id="inpName" type="text" />
+      </div>
+      <div class="field">
+        <label>Описание</label>
+        <input id="inpDesc" type="text" />
+      </div>
+      <div class="row-3">
+        <div class="field"><label>🥇 Золото (с)</label><input id="inpGold" type="number" step="0.5" /></div>
+        <div class="field"><label>🥈 Серебро (с)</label><input id="inpSilver" type="number" step="0.5" /></div>
+        <div class="field"><label>🥉 Бронза (с)</label><input id="inpBronze" type="number" step="0.5" /></div>
+      </div>
+      <label class="chk-row"><input id="chkTrollFinish" type="checkbox" /> Убегающий финиш (trollFinish)</label>
+      <label class="chk-row"><input id="chkFinishTrap" type="checkbox" /> Шипы перед финишем (finishTrap)</label>
+      <div class="row-2" style="margin-top:10px;">
+        <button id="btnWidthPlus" class="btn">➕ Ширина (+4)</button>
+        <button id="btnWidthMinus" class="btn">➖ Ширина (−4)</button>
+      </div>
+    </div>
+    <div id="roomSettings" class="hidden" style="font-size:13px; color:var(--muted); margin-bottom:10px;">
+      Комнаты бесконечного леса всегда имеют фиксированный размер 16×12 тайлов.
+    </div>
+    <div class="row-2" style="margin-top:10px;">
+      <button id="btnAddNew" class="btn">➕ Добавить копию</button>
+      <button id="btnDeleteCur" class="btn danger">🗑️ Удалить</button>
+    </div>
+    <div class="field" style="margin-top:12px;">
+      <label>Пароль редактора (для сохранения на сервер)</label>
+      <input id="inpPin" type="password" placeholder="По умолчанию: ultimaeblan" />
+    </div>
+    <div class="modal-actions">
+      <button id="btnSettingsApply" class="btn save">✅ Готово</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="hidden"></div>
+
+<script type="module">
+import { loadAllAssets, sprites } from './js/assets.js';
+
+const lvlMod = await import('./js/levels.js?ts=' + Date.now());
+const levels = lvlMod.SPEEDRUN_LEVELS.map(l => ({
+  id: l.id,
+  name: l.name,
+  desc: l.desc,
+  medals: { gold: l.medals.gold, silver: l.medals.silver, bronze: l.medals.bronze },
+  trollFinish: !!l.trollFinish,
+  finishTrap: !!l.finishTrap,
+  rows: l.rows.map(r => r.split(''))
+}));
+const rooms = lvlMod.INFINITE_ROOMS.map(rm => rm.map(r => r.split('')));
+
+loadAllAssets();
+
+const PALETTE = [
+  { ch: '.', icon: '⬜', label: 'Пусто' },
+  { ch: '#', icon: '🟩', label: 'Земля' },
+  { ch: 'C', icon: '🧊', label: 'Лёд' },
+  { ch: 'P', icon: '🦊', label: 'Старт' },
+  { ch: 'E', icon: '🏁', label: 'Финиш' },
+  { ch: 'F', icon: '🍔', label: 'Еда' },
+  { ch: 'M', icon: '🍄', label: 'Гриб' },
+  { ch: 'S', icon: '🌵', label: 'Шипы' },
+  { ch: 'A', icon: '⚠️', label: 'Засада' },
+  { ch: 'L', icon: '🪵', label: 'Бревно' },
+  { ch: 'W', icon: '⚙️', label: 'Пила ↔' },
+  { ch: 'V', icon: '⚙️', label: 'Пила ↕' },
+  { ch: 'D', icon: '💧', label: 'Роса' },
+  { ch: 'U', icon: '🌬️', label: 'Ветер' },
+  { ch: 'H', icon: '🪜', label: 'Платф ↔' },
+  { ch: 'I', icon: '🪜', label: 'Платф ↕' },
+  { ch: 'B', icon: '🧱', label: 'Хруп.ст' },
+  { ch: 'K', icon: '🌰', label: 'Падает' },
+  { ch: 'T', icon: '🕳️', label: 'Провал' },
+  { ch: 'X', icon: '👻', label: 'Фальш.п' },
+  { ch: 'Z', icon: '⚡', label: 'Бег.шип' },
+  { ch: 'N', icon: '🍄', label: 'Ф.гриб' },
+  { ch: 'G', icon: '🔳', label: 'Невид.б' },
+  { ch: 'Y', icon: '🔄', label: 'Гравит.' },
+  { ch: 'Q', icon: '💣', label: 'Взр.еда' }
+];
+
+const PIN_KEY = 'forest_editor_pin';
+let activeType = 'level';
+let activeIdx = 0;
+let selectedTile = '#';
+let tool = 'tap'; // 'tap' | 'draw' | 'pan' | 'erase' | 'pick'
+let showLabels = true;
+let tileSize = 28;
+let camX = 0;
+let camY = 0;
+let dirty = false;
+
+const undoStack = [];
+const redoStack = [];
+
+const canvas = document.getElementById('edCanvas');
+const ctx = canvas.getContext('2d');
+const miniCanvas = document.getElementById('miniCanvas');
+const mctx = miniCanvas.getContext('2d');
+const workspace = document.getElementById('workspace');
+const minimapBar = document.getElementById('minimapBar');
+const paletteWrap = document.getElementById('paletteWrap');
+const mapSelect = document.getElementById('mapSelect');
+const coordBadge = document.getElementById('coordBadge');
+const btnSave = document.getElementById('btnSave');
+const btnUndo = document.getElementById('btnUndo');
+const btnRedo = document.getElementById('btnRedo');
+const btnFs = document.getElementById('btnFs');
+const toastEl = document.getElementById('toast');
+
+let toastTimer = null;
+function showToast(msg) {
+  toastEl.textContent = msg;
+  toastEl.classList.remove('hidden');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.add('hidden'), 2200);
+}
+
+function getGrid() {
+  return activeType === 'level' ? levels[activeIdx].rows : rooms[activeIdx];
+}
+
+function markDirty(flag = true) {
+  dirty = flag;
+  btnSave.classList.toggle('dirty', dirty);
+  btnSave.textContent = dirty ? '💾*' : '💾';
+}
+
+// --- Fullscreen ---
+function isFullscreen() {
+  return !!(document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement);
+}
+function syncFsUI() {
+  const fs = isFullscreen();
+  btnFs.textContent = fs ? '🗗' : '⛶';
+  btnFs.classList.toggle('active', fs);
+  btnFs.title = fs ? 'Выйти из полного экрана' : 'На весь экран';
+}
+function toggleFullscreen() {
+  if (isFullscreen()) {
+    const ex = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen;
+    if (ex) try { ex.call(document); } catch (_) {}
+  } else {
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen || el.mozRequestFullScreen;
+    if (req) {
+      try {
+        const p = req === el.requestFullscreen ? req.call(el, { navigationUI: 'hide' }) : req.call(el);
+        if (p && p.then) {
+          p.then(() => {
+            try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); } catch (_) {}
+          }).catch(() => { try { el.requestFullscreen(); } catch (_) {} });
+        }
+      } catch (_) {}
+    } else {
+      showToast('Полный экран не поддерживается');
+    }
+  }
+  setTimeout(() => { resize(); fitHeight(); syncFsUI(); }, 180);
+}
+btnFs.onclick = toggleFullscreen;
+document.addEventListener('fullscreenchange', () => { resize(); fitHeight(); syncFsUI(); });
+document.addEventListener('webkitfullscreenchange', () => { resize(); fitHeight(); syncFsUI(); });
+
+// --- Toggle Palette ---
+const btnTogglePalette = document.getElementById('btnTogglePalette');
+btnTogglePalette.onclick = () => {
+  const hidden = paletteWrap.classList.toggle('collapsed');
+  btnTogglePalette.classList.toggle('active', !hidden);
+  resize();
+  fitHeight();
+};
+btnTogglePalette.classList.add('active');
+
+// --- Undo / Redo ---
+function pushUndo() {
+  const snap = getGrid().map(r => r.join(''));
+  undoStack.push({ type: activeType, idx: activeIdx, snap });
+  if (undoStack.length > 60) undoStack.shift();
+  redoStack.length = 0;
+  syncUndoButtons();
+}
+function syncUndoButtons() {
+  btnUndo.disabled = undoStack.length === 0;
+  btnRedo.disabled = redoStack.length === 0;
+}
+function applySnapshot(item) {
+  activeType = item.type;
+  activeIdx = item.idx;
+  mapSelect.value = `${activeType}:${activeIdx}`;
+  const target = getGrid();
+  for (let r = 0; r < 12; r++) target[r] = item.snap[r].split('');
+  markDirty(true);
+  updateBadge();
+}
+btnUndo.onclick = () => {
+  if (!undoStack.length) return;
+  const curSnap = getGrid().map(r => r.join(''));
+  redoStack.push({ type: activeType, idx: activeIdx, snap: curSnap });
+  applySnapshot(undoStack.pop());
+  syncUndoButtons();
+};
+btnRedo.onclick = () => {
+  if (!redoStack.length) return;
+  const curSnap = getGrid().map(r => r.join(''));
+  undoStack.push({ type: activeType, idx: activeIdx, snap: curSnap });
+  applySnapshot(redoStack.pop());
+  syncUndoButtons();
+};
+
+function rebuildMapSelect() {
+  mapSelect.innerHTML = '';
+  const og1 = document.createElement('optgroup');
+  og1.label = `⏱️ Спидран (${levels.length})`;
+  levels.forEach((l, i) => {
+    const opt = document.createElement('option');
+    opt.value = `level:${i}`;
+    opt.textContent = l.name;
+    og1.appendChild(opt);
+  });
+  const og2 = document.createElement('optgroup');
+  og2.label = `🌲 Бесконечный лес (${rooms.length})`;
+  rooms.forEach((_, i) => {
+    const opt = document.createElement('option');
+    opt.value = `room:${i}`;
+    opt.textContent = `Комната #${i + 1}`;
+    og2.appendChild(opt);
+  });
+  mapSelect.appendChild(og1);
+  mapSelect.appendChild(og2);
+  mapSelect.value = `${activeType}:${activeIdx}`;
+}
+
+function updateBadge(hoverCol = null, hoverRow = null) {
+  const g = getGrid();
+  const w = g[0].length;
+  const title = activeType === 'level' ? levels[activeIdx].name : `Комната #${activeIdx + 1}`;
+  const pos = hoverCol !== null ? ` • [${hoverCol},${hoverRow}]` : '';
+  coordBadge.textContent = `${title} (${w}×12)${pos}`;
+}
+
+mapSelect.addEventListener('change', () => {
+  const [tp, ix] = mapSelect.value.split(':');
+  activeType = tp;
+  activeIdx = Number(ix);
+  camX = 0;
+  fitHeight();
+  undoStack.length = 0;
+  redoStack.length = 0;
+  syncUndoButtons();
+  updateBadge();
+});
+
+// --- Palette & Tools ---
+const paletteEl = document.getElementById('palette');
+function selectTileChar(ch) {
+  selectedTile = ch;
+  if (tool === 'pan' || tool === 'pick') {
+    setTool('tap');
+  } else if (tool === 'erase' && ch !== '.') {
+    setTool('draw');
+  }
+  document.querySelectorAll('.tile-btn').forEach(x => {
+    const act = x.dataset.ch === selectedTile;
+    x.classList.toggle('active', act);
+    if (act) x.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  });
+}
+
+PALETTE.forEach(item => {
+  const b = document.createElement('button');
+  b.className = 'tile-btn' + (item.ch === selectedTile ? ' active' : '');
+  b.dataset.ch = item.ch;
+  b.innerHTML = `<span class="tc">${item.ch === '.' ? '' : item.ch}</span><span class="ti">${item.icon}</span><span class="tl">${item.label}</span>`;
+  b.onclick = () => selectTileChar(item.ch);
+  paletteEl.appendChild(b);
+});
+
+const toolTap = document.getElementById('toolTap');
+const toolDraw = document.getElementById('toolDraw');
+const toolPan = document.getElementById('toolPan');
+const toolErase = document.getElementById('toolErase');
+const toolPick = document.getElementById('toolPick');
+
+function setTool(t) {
+  tool = t;
+  toolTap.classList.toggle('active', t === 'tap');
+  toolDraw.classList.toggle('active', t === 'draw');
+  toolPan.classList.toggle('active', t === 'pan');
+  toolErase.classList.toggle('active', t === 'erase');
+  toolPick.classList.toggle('active', t === 'pick');
+}
+toolTap.onclick = () => { setTool('tap'); showToast('👆 Тап = рисовать, свайп = двигать'); };
+toolDraw.onclick = () => { setTool('draw'); showToast('✏️ Кисть: веди пальцем для линии'); };
+toolPan.onclick = () => { setTool('pan'); showToast('🖐️ Только движение (рисование выкл)'); };
+toolErase.onclick = () => { setTool('erase'); showToast('🧹 Ластик'); };
+toolPick.onclick = () => { setTool('pick'); showToast('💉 Пипетка: нажми на тайл'); };
+
+const btnLabels = document.getElementById('btnLabels');
+btnLabels.onclick = () => {
+  showLabels = !showLabels;
+  btnLabels.classList.toggle('active', showLabels);
+};
+
+// --- Viewport & Auto-Fit ---
+let viewW = 800, viewH = 400, dpr = 1;
+function resize() {
+  const r = workspace.getBoundingClientRect();
+  viewW = Math.max(1, r.width);
+  viewH = Math.max(1, r.height);
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.floor(viewW * dpr);
+  canvas.height = Math.floor(viewH * dpr);
+
+  const mr = minimapBar.getBoundingClientRect();
+  miniCanvas.width = Math.max(1, Math.floor(mr.width * dpr));
+  miniCanvas.height = Math.max(1, Math.floor(mr.height * dpr));
+  clampCam();
+}
+window.addEventListener('resize', () => { resize(); fitHeight(); });
+
+function fitHeight() {
+  tileSize = Math.max(14, Math.min(54, Math.floor((viewH - 4) / 12)));
+  const mapH = 12 * tileSize;
+  camY = -Math.floor((viewH - mapH) / 2);
+  clampCam();
+}
+document.getElementById('btnFit').onclick = () => { fitHeight(); showToast('Вмещено по высоте'); };
+
+function clampCam() {
+  const g = getGrid();
+  const mapW = g[0].length * tileSize;
+  const mapH = 12 * tileSize;
+  if (mapW <= viewW) {
+    camX = -Math.floor((viewW - mapW) / 2);
+  } else {
+    camX = Math.max(-16, Math.min(mapW - viewW + 16, camX));
+  }
+  if (mapH <= viewH) {
+    camY = -Math.floor((viewH - mapH) / 2);
+  } else {
+    camY = Math.max(-16, Math.min(mapH - viewH + 16, camY));
+  }
+}
+
+document.getElementById('panLeft').onclick = () => { camX -= tileSize * 6; clampCam(); };
+document.getElementById('panRight').onclick = () => { camX += tileSize * 6; clampCam(); };
+
+// --- Minimap Tap & Drag to Jump ---
+let miniDragging = false;
+function jumpFromMinimap(clientX) {
+  const rect = minimapBar.getBoundingClientRect();
+  const frac = Math.max(0, Math.min(1, (clientX - rect.left) / Math.max(1, rect.width)));
+  const mapW = getGrid()[0].length * tileSize;
+  camX = frac * mapW - viewW / 2;
+  clampCam();
+}
+minimapBar.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  minimapBar.setPointerCapture(e.pointerId);
+  miniDragging = true;
+  jumpFromMinimap(e.clientX);
+});
+minimapBar.addEventListener('pointermove', (e) => {
+  if (!miniDragging) return;
+  e.preventDefault();
+  jumpFromMinimap(e.clientX);
+});
+minimapBar.addEventListener('pointerup', () => { miniDragging = false; });
+minimapBar.addEventListener('pointercancel', () => { miniDragging = false; });
+
+// --- Canvas Pointer: Smart Anti-Accidental-Draw + Tap-vs-Swipe + 2-Finger Pinch-Zoom ---
+let activePointers = new Map();
+let isDragging = false;
+let dragMode = null; // 'tap_maybe' | 'paint_pending' | 'paint' | 'pan' | 'pinch'
+let startX = 0, startY = 0;
+let lastPanX = 0, lastPanY = 0;
+let pinchStartDist = 0, pinchStartSize = 28;
+let paintedThisStroke = false;
+let strokeStartTs = 0;
+let hadMultiTouch = false;
+let pinchCooldownUntil = 0;
+let pendingTimer = null;
+
+function clearPendingTimer() {
+  if (pendingTimer !== null) {
+    clearTimeout(pendingTimer);
+    pendingTimer = null;
+  }
+}
+
+function revertAccidentalStroke() {
+  if (!paintedThisStroke || !undoStack.length) return;
+  const item = undoStack.pop();
+  const target = getGrid();
+  if (item.type === activeType && item.idx === activeIdx) {
+    for (let r = 0; r < 12; r++) target[r] = item.snap[r].split('');
+  }
+  paintedThisStroke = false;
+  syncUndoButtons();
+}
+
+function screenToCell(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const lx = clientX - rect.left + camX;
+  const ly = clientY - rect.top + camY;
+  const c = Math.floor(lx / tileSize);
+  const r = Math.floor(ly / tileSize);
+  const g = getGrid();
+  if (r < 0 || r >= 12 || c < 0 || c >= g[0].length) return null;
+  return { r, c };
+}
+
+function paintAt(clientX, clientY) {
+  const cell = screenToCell(clientX, clientY);
+  if (!cell) return;
+  updateBadge(cell.c, cell.r);
+  const g = getGrid();
+
+  if (tool === 'pick') {
+    const picked = g[cell.r][cell.c];
+    selectTileChar(picked);
+    const meta = PALETTE.find(p => p.ch === picked);
+    showToast(`💉 Выбрано: ${meta ? meta.label : picked}`);
+    dragMode = null;
+    return;
+  }
+
+  const ch = tool === 'erase' ? '.' : selectedTile;
+  if (g[cell.r][cell.c] === ch) return;
+  if (!paintedThisStroke) {
+    pushUndo();
+    paintedThisStroke = true;
+    strokeStartTs = performance.now();
+  }
+  if (ch === 'P' || ch === 'E') {
+    for (let rr = 0; rr < 12; rr++) {
+      for (let cc = 0; cc < g[rr].length; cc++) {
+        if (g[rr][cc] === ch) g[rr][cc] = '.';
+      }
+    }
+  }
+  g[cell.r][cell.c] = ch;
+  markDirty(true);
+}
+
+canvas.addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+
+  const now = performance.now();
+
+  // Второй палец — мгновенно отменяем любое ожидание/случайный микро-штрих и переходим в зум/панораму
+  if (activePointers.size >= 2) {
+    clearPendingTimer();
+    hadMultiTouch = true;
+    if (paintedThisStroke && (now - strokeStartTs < 220)) {
+      revertAccidentalStroke();
+    }
+    dragMode = 'pinch';
+    const [p1, p2] = [...activePointers.values()];
+    pinchStartDist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+    pinchStartSize = tileSize;
+    lastPanX = (p1.x + p2.x) / 2;
+    lastPanY = (p1.y + p2.y) / 2;
+    isDragging = true;
+    return;
+  }
+
+  // Защита сразу после 2-пальцевого зума (220 мс), чтобы не ставились случайные точки
+  if (now < pinchCooldownUntil) {
+    dragMode = 'pan';
+    lastPanX = e.clientX;
+    lastPanY = e.clientY;
+    isDragging = true;
+    return;
+  }
+
+  hadMultiTouch = false;
+  paintedThisStroke = false;
+  startX = e.clientX;
+  startY = e.clientY;
+  lastPanX = e.clientX;
+  lastPanY = e.clientY;
+
+  if (tool === 'pan' || e.button === 1 || e.button === 2) {
+    dragMode = 'pan';
+  } else if (tool === 'pick') {
+    dragMode = 'pick';
+    paintAt(e.clientX, e.clientY);
+  } else if (tool === 'tap') {
+    // В режиме Тап ничего не рисуем на pointerdown:
+    // короткий тап нарисует на pointerup, а движение > 10px начнёт двигать карту
+    dragMode = 'tap_maybe';
+  } else {
+    // Кисть / Ластик: ждём 80 мс перед первой точкой, чтобы успел коснуться 2-й палец для зума
+    dragMode = 'paint_pending';
+    clearPendingTimer();
+    const px = e.clientX, py = e.clientY;
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      if (dragMode === 'paint_pending' && activePointers.size === 1 && !hadMultiTouch) {
+        dragMode = 'paint';
+        paintAt(px, py);
+      }
+    }, 80);
+  }
+  isDragging = true;
+});
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!activePointers.has(e.pointerId)) return;
+  e.preventDefault();
+  activePointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!isDragging) return;
+
+  if (activePointers.size >= 2) {
+    const [p1, p2] = [...activePointers.values()];
+    const cx = (p1.x + p2.x) / 2;
+    const cy = (p1.y + p2.y) / 2;
+    const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y) || 1;
+
+    const rect = canvas.getBoundingClientRect();
+    const wx = (lastPanX - rect.left + camX) / tileSize;
+    const wy = (lastPanY - rect.top + camY) / tileSize;
+
+    const newSize = Math.max(14, Math.min(60, Math.round(pinchStartSize * (dist / pinchStartDist))));
+    tileSize = newSize;
+    camX = wx * tileSize - (cx - rect.left);
+    camY = wy * tileSize - (cy - rect.top);
+    lastPanX = cx;
+    lastPanY = cy;
+    clampCam();
+    return;
+  }
+
+  if (dragMode === 'tap_maybe') {
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+      dragMode = 'pan';
+      camX -= (e.clientX - lastPanX);
+      camY -= (e.clientY - lastPanY);
+      lastPanX = e.clientX;
+      lastPanY = e.clientY;
+      clampCam();
+    }
+    return;
+  }
+
+  if (dragMode === 'paint_pending') {
+    if (Math.hypot(e.clientX - startX, e.clientY - startY) > 10) {
+      clearPendingTimer();
+      dragMode = 'paint';
+      paintAt(startX, startY);
+      paintAt(e.clientX, e.clientY);
+    }
+    return;
+  }
+
+  if (dragMode === 'pan') {
+    camX -= (e.clientX - lastPanX);
+    camY -= (e.clientY - lastPanY);
+    lastPanX = e.clientX;
+    lastPanY = e.clientY;
+    clampCam();
+  } else if (dragMode === 'paint') {
+    paintAt(e.clientX, e.clientY);
+  }
+});
+
+function endPointer(e) {
+  activePointers.delete(e.pointerId);
+
+  if (hadMultiTouch) {
+    clearPendingTimer();
+    pinchCooldownUntil = performance.now() + 220;
+  }
+
+  if (activePointers.size === 1) {
+    const [rem] = [...activePointers.values()];
+    dragMode = 'pan';
+    lastPanX = rem.x;
+    lastPanY = rem.y;
+    return;
+  }
+
+  if (activePointers.size === 0) {
+    clearPendingTimer();
+    // Чистый короткий тап одним пальцем без сдвига и без 2-го пальца
+    if (!hadMultiTouch && (dragMode === 'tap_maybe' || dragMode === 'paint_pending')) {
+      paintAt(startX, startY);
+    }
+    isDragging = false;
+    dragMode = null;
+    paintedThisStroke = false;
+    hadMultiTouch = false;
+  }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  if (e.ctrlKey) {
+    tileSize = Math.max(14, Math.min(60, tileSize + (e.deltaY < 0 ? 3 : -3)));
+  } else {
+    camX += (e.deltaX || e.deltaY) * 0.7;
+  }
+  clampCam();
+}, { passive: false });
+
+// --- Settings Modal ---
+const settingsModal = document.getElementById('settingsModal');
+const speedrunSettings = document.getElementById('speedrunSettings');
+const roomSettings = document.getElementById('roomSettings');
+const inpName = document.getElementById('inpName');
+const inpDesc = document.getElementById('inpDesc');
+const inpGold = document.getElementById('inpGold');
+const inpSilver = document.getElementById('inpSilver');
+const inpBronze = document.getElementById('inpBronze');
+const chkTrollFinish = document.getElementById('chkTrollFinish');
+const chkFinishTrap = document.getElementById('chkFinishTrap');
+const inpPin = document.getElementById('inpPin');
+
+document.getElementById('btnSettings').onclick = () => {
+  inpPin.value = localStorage.getItem(PIN_KEY) || '';
+  if (activeType === 'level') {
+    const l = levels[activeIdx];
+    document.getElementById('settingsTitle').textContent = `⚙️ ${l.name}`;
+    speedrunSettings.classList.remove('hidden');
+    roomSettings.classList.add('hidden');
+    inpName.value = l.name;
+    inpDesc.value = l.desc;
+    inpGold.value = l.medals.gold;
+    inpSilver.value = l.medals.silver;
+    inpBronze.value = l.medals.bronze;
+    chkTrollFinish.checked = !!l.trollFinish;
+    chkFinishTrap.checked = !!l.finishTrap;
+  } else {
+    document.getElementById('settingsTitle').textContent = `⚙️ Комната #${activeIdx + 1}`;
+    speedrunSettings.classList.add('hidden');
+    roomSettings.classList.remove('hidden');
+  }
+  settingsModal.classList.remove('hidden');
+};
+
+document.getElementById('btnSettingsApply').onclick = () => {
+  if (inpPin.value.trim()) localStorage.setItem(PIN_KEY, inpPin.value.trim());
+  if (activeType === 'level') {
+    const l = levels[activeIdx];
+    l.name = inpName.value.trim() || l.name;
+    l.desc = inpDesc.value.trim() || l.desc;
+    l.medals.gold = Math.max(1, Number(inpGold.value) || l.medals.gold);
+    l.medals.silver = Math.max(l.medals.gold + 1, Number(inpSilver.value) || l.medals.silver);
+    l.medals.bronze = Math.max(l.medals.silver + 1, Number(inpBronze.value) || l.medals.bronze);
+    l.trollFinish = chkTrollFinish.checked;
+    l.finishTrap = chkFinishTrap.checked;
+    rebuildMapSelect();
+    updateBadge();
+    markDirty(true);
+  }
+  settingsModal.classList.add('hidden');
+};
+
+document.getElementById('btnWidthPlus').onclick = () => {
+  if (activeType !== 'level') return;
+  pushUndo();
+  const g = getGrid();
+  for (let r = 0; r < 12; r++) {
+    const fill = r >= 9 ? '#' : '.';
+    for (let k = 0; k < 4; k++) g[r].push(fill);
+  }
+  markDirty(true);
+  updateBadge();
+  showToast('Ширина +4 тайла');
+};
+
+document.getElementById('btnWidthMinus').onclick = () => {
+  if (activeType !== 'level') return;
+  const g = getGrid();
+  if (g[0].length <= 24) { showToast('Минимальная ширина: 24'); return; }
+  pushUndo();
+  for (let r = 0; r < 12; r++) g[r].splice(g[r].length - 4, 4);
+  markDirty(true);
+  clampCam();
+  updateBadge();
+  showToast('Ширина −4 тайла');
+};
+
+document.getElementById('btnAddNew').onclick = () => {
+  if (activeType === 'level') {
+    const src = levels[activeIdx];
+    const nextNum = levels.length + 1;
+    levels.push({
+      id: 'lvl' + nextNum,
+      name: `${nextNum}. Новая трасса`,
+      desc: src.desc,
+      medals: { ...src.medals },
+      trollFinish: false,
+      finishTrap: false,
+      rows: src.rows.map(r => [...r])
+    });
+    activeIdx = levels.length - 1;
+  } else {
+    rooms.push(rooms[activeIdx].map(r => [...r]));
+    activeIdx = rooms.length - 1;
+  }
+  rebuildMapSelect();
+  markDirty(true);
+  updateBadge();
+  settingsModal.classList.add('hidden');
+  showToast('✅ Создана копия!');
+};
+
+document.getElementById('btnDeleteCur').onclick = () => {
+  if (activeType === 'level') {
+    if (levels.length <= 1) { showToast('Нельзя удалить последнюю трассу'); return; }
+    if (!confirm(`Удалить «${levels[activeIdx].name}»?`)) return;
+    levels.splice(activeIdx, 1);
+    activeIdx = Math.max(0, activeIdx - 1);
+  } else {
+    if (rooms.length <= 1) { showToast('Нельзя удалить последнюю комнату'); return; }
+    if (!confirm(`Удалить Комнату #${activeIdx + 1}?`)) return;
+    rooms.splice(activeIdx, 1);
+    activeIdx = Math.max(0, activeIdx - 1);
+  }
+  rebuildMapSelect();
+  markDirty(true);
+  updateBadge();
+  settingsModal.classList.add('hidden');
+};
+
+// --- Save / Test / Download ---
+function buildPayload() {
+  return {
+    levels: levels.map(l => ({
+      id: l.id,
+      name: l.name,
+      desc: l.desc,
+      medals: l.medals,
+      trollFinish: !!l.trollFinish,
+      finishTrap: !!l.finishTrap,
+      rows: l.rows.map(r => r.join(''))
+    })),
+    rooms: rooms.map(rm => rm.map(r => r.join('')))
+  };
+}
+
+async function saveToServer() {
+  let pin = localStorage.getItem(PIN_KEY) || '';
+  if (!pin) {
+    pin = prompt('Введи пароль редактора (по умолчанию: ultimaeblan):', 'ultimaeblan') || '';
+    pin = pin.trim();
+    if (!pin) return false;
+    localStorage.setItem(PIN_KEY, pin);
+  }
+
+  btnSave.disabled = true;
+  try {
+    const res = await fetch('/api/save-levels', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Editor-Pin': pin
+      },
+      body: JSON.stringify(buildPayload())
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      if (res.status === 403) localStorage.removeItem(PIN_KEY);
+      showToast('❌ ' + (data.error || 'Ошибка сохранения'));
+      return false;
+    }
+    markDirty(false);
+    showToast(`✅ Сохранено! (${data.levels} трасс, ${data.rooms} комнат)`);
+    return true;
+  } catch (err) {
+    showToast('❌ Нет связи с сервером');
+    return false;
+  } finally {
+    btnSave.disabled = false;
+  }
+}
+
+btnSave.onclick = () => saveToServer();
+
+document.getElementById('btnTest').onclick = async () => {
+  if (dirty) {
+    const ok = await saveToServer();
+    if (!ok) return;
+  }
+  const url = activeType === 'level'
+    ? `./index.html?test=${encodeURIComponent(levels[activeIdx].id)}`
+    : './index.html';
+  window.open(url, '_blank');
+};
+
+document.getElementById('btnDownload').onclick = () => {
+  const p = buildPayload();
+  const lines = [
+    `// ${p.levels.length} спидран-трасс и ${p.rooms.length} комнат бесконечного леса`,
+    `export const SPEEDRUN_LEVELS = ${JSON.stringify(p.levels, null, 2)};`,
+    '',
+    `export const INFINITE_ROOMS = ${JSON.stringify(p.rooms, null, 2)};`,
+    ''
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'application/javascript;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'levels.js';
+  a.click();
+  showToast('⬇️ levels.js скачан');
+};
+
+// --- Render ---
+function drawTile(ch, x, y, s, c, r, grid) {
+  const tiles = sprites.tilesWinter || sprites.tiles;
+  const up = r > 0 ? grid[r - 1][c] : '.';
+  const topOpen = (up !== '#' && up !== 'C' && up !== 'T' && up !== 'X');
+
+  if (ch === '#' || ch === 'T' || ch === 'X') {
+    if (tiles) {
+      const tex = topOpen ? tiles.grass[(c * 7 + r * 3) % 3] : tiles.dirt[(c * 7 + r * 3) % 3];
+      ctx.drawImage(tex, x, y, s, s);
+    } else {
+      ctx.fillStyle = '#4a5d73';
+      ctx.fillRect(x, y, s, s);
+    }
+    if (ch === 'T' && showLabels) {
+      ctx.fillStyle = 'rgba(255, 146, 43, 0.32)';
+      ctx.fillRect(x, y, s, s);
+      ctx.strokeStyle = '#ff922b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+    } else if (ch === 'X' && showLabels) {
+      ctx.fillStyle = 'rgba(240, 101, 149, 0.30)';
+      ctx.fillRect(x, y, s, s);
+      ctx.strokeStyle = '#f06595';
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+      ctx.setLineDash([]);
+    }
+  } else if (ch === 'C') {
+    if (tiles) ctx.drawImage(tiles.dirt[(c * 7 + r * 3) % 3], x, y, s, s);
+    ctx.fillStyle = 'rgba(135, 212, 245, 0.45)';
+    ctx.fillRect(x, y, s, s);
+    if (topOpen) {
+      ctx.fillStyle = '#9fe3ff';
+      ctx.fillRect(x, y, s, Math.max(4, s * 0.25));
+    }
+  } else if (ch === 'M' || ch === 'N') {
+    if (sprites.props && sprites.props.mushroom) ctx.drawImage(sprites.props.mushroom, x, y + 2, s, s - 2);
+    else { ctx.fillStyle = '#d65a31'; ctx.fillRect(x + 4, y + 6, s - 8, s - 6); }
+    if (ch === 'N' && showLabels) {
+      ctx.strokeStyle = '#d05ce3';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+    }
+  } else if (ch === 'S' || ch === 'A' || ch === 'Z') {
+    const isCeil = (up === '#' || up === 'C') && (r < 11 && grid[r + 1][c] !== '#' && grid[r + 1][c] !== 'C');
+    ctx.save();
+    if (isCeil && ch === 'S') {
+      ctx.translate(x + s / 2, y + s / 2);
+      ctx.scale(1, -1);
+      if (sprites.props && sprites.props.spikes) ctx.drawImage(sprites.props.spikes, -s / 2, -s / 2 + s * 0.25, s, s * 0.75);
+      else { ctx.fillStyle = '#b83232'; ctx.fillRect(-s/2+4, -s/2+4, s-8, s/2); }
+    } else {
+      if (ch === 'A') ctx.globalAlpha = 0.65;
+      if (sprites.props && sprites.props.spikes) ctx.drawImage(sprites.props.spikes, x, y + s * 0.28, s, s * 0.72);
+      else { ctx.fillStyle = '#b83232'; ctx.fillRect(x + 4, y + s * 0.4, s - 8, s * 0.6); }
+    }
+    ctx.restore();
+    if ((ch === 'A' || ch === 'Z') && showLabels) {
+      ctx.strokeStyle = ch === 'Z' ? '#ff4d4d' : '#ff8787';
+      ctx.lineWidth = 1.8;
+      ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+    }
+  } else if (ch === 'L') {
+    if (sprites.props && sprites.props.log) ctx.drawImage(sprites.props.log, x - 2, y + 2, s + 4, s * 0.6);
+    else { ctx.fillStyle = '#7a4f2b'; ctx.fillRect(x, y + 4, s, s * 0.45); }
+  } else if (ch === 'W' || ch === 'V') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(255, 110, 90, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    if (ch === 'W') {
+      ctx.moveTo(x + s/2 - s * 1.9, y + s/2);
+      ctx.lineTo(x + s/2 + s * 1.9, y + s/2);
+    } else {
+      ctx.moveTo(x + s/2, y + s/2 - s * 1.9);
+      ctx.lineTo(x + s/2, y + s/2 + s * 1.9);
+    }
+    ctx.stroke();
+    ctx.restore();
+    if (sprites.props && sprites.props.saw) ctx.drawImage(sprites.props.saw, x, y, s, s);
+    else { ctx.fillStyle = '#a83232'; ctx.beginPath(); ctx.arc(x+s/2, y+s/2, s*0.42, 0, 6.28); ctx.fill(); }
+  } else if (ch === 'H' || ch === 'I') {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(245, 185, 66, 0.5)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    if (ch === 'H') {
+      ctx.moveTo(x + s/2 - s * 2.1, y + s * 0.4);
+      ctx.lineTo(x + s/2 + s * 2.1, y + s * 0.4);
+    } else {
+      ctx.moveTo(x + s/2, y + s * 0.4 - s * 1.7);
+      ctx.lineTo(x + s/2, y + s * 0.4 + s * 1.7);
+    }
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = '#8d5630';
+    ctx.fillRect(x - s * 0.5, y + s * 0.25, s * 2, s * 0.35);
+    ctx.strokeStyle = '#f5b942';
+    ctx.strokeRect(x - s * 0.5, y + s * 0.25, s * 2, s * 0.35);
+  } else if (ch === 'D') {
+    if (sprites.props && sprites.props.dew) ctx.drawImage(sprites.props.dew, x + 4, y + 4, s - 8, s - 8);
+    else { ctx.fillStyle = '#56cfe1'; ctx.beginPath(); ctx.arc(x+s/2, y+s/2, s*0.28, 0, 6.28); ctx.fill(); }
+  } else if (ch === 'U') {
+    ctx.fillStyle = 'rgba(152, 193, 217, 0.22)';
+    ctx.fillRect(x + 2, y - s * 2.6, s - 4, s * 3.6);
+    ctx.fillStyle = '#8ec252';
+    ctx.fillRect(x + 3, y + s - 6, s - 6, 5);
+  } else if (ch === 'B') {
+    ctx.fillStyle = '#6e4021';
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+    ctx.strokeStyle = '#ffcf70';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x + s*0.2, y + s*0.15);
+    ctx.lineTo(x + s*0.55, y + s*0.5);
+    ctx.lineTo(x + s*0.75, y + s*0.85);
+    ctx.stroke();
+  } else if (ch === 'K') {
+    ctx.fillStyle = '#9be0ff';
+    ctx.beginPath();
+    ctx.moveTo(x + s*0.25, y + 4);
+    ctx.lineTo(x + s*0.75, y + 4);
+    ctx.lineTo(x + s*0.5, y + s - 4);
+    ctx.closePath();
+    ctx.fill();
+  } else if (ch === 'G') {
+    ctx.fillStyle = 'rgba(34, 184, 207, 0.26)';
+    ctx.fillRect(x + 1, y + 1, s - 2, s - 2);
+    ctx.strokeStyle = '#22b8cf';
+    ctx.setLineDash([3, 3]);
+    ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+    ctx.setLineDash([]);
+  } else if (ch === 'Y') {
+    ctx.fillStyle = 'rgba(155, 93, 229, 0.26)';
+    ctx.fillRect(x + 4, y - s, s - 8, s * 3);
+    ctx.strokeStyle = '#c77dff';
+    ctx.strokeRect(x + 4, y - s, s - 8, s * 3);
+  } else if (ch === 'F' || ch === 'Q') {
+    const fIdx = (c + r) % 6;
+    if (sprites.food && sprites.food[fIdx]) ctx.drawImage(sprites.food[fIdx], x + 3, y + 3, s - 6, s - 6);
+    else { ctx.fillStyle = '#ffca3a'; ctx.beginPath(); ctx.arc(x+s/2, y+s/2, s*0.32, 0, 6.28); ctx.fill(); }
+    if (ch === 'Q' && showLabels) {
+      ctx.strokeStyle = '#ff3b3b';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 1, y + 1, s - 2, s - 2);
+    }
+  } else if (ch === 'P') {
+    if (sprites.fox && sprites.fox[0]) ctx.drawImage(sprites.fox[0], x + 2, y + 2, s - 4, s - 4);
+    else { ctx.fillStyle = '#e07a38'; ctx.fillRect(x + 4, y + 4, s - 8, s - 8); }
+  } else if (ch === 'E') {
+    if (sprites.props && sprites.props.sign) ctx.drawImage(sprites.props.sign, x - 2, y - 4, s + 4, s + 4);
+    else { ctx.fillStyle = '#f5b942'; ctx.fillRect(x + 4, y + 2, s - 8, s - 2); }
+  }
+
+  if (showLabels && ch !== '.' && ch !== '#' && ch !== 'C') {
+    const box = Math.max(10, Math.min(13, s * 0.44));
+    ctx.fillStyle = 'rgba(12, 16, 24, 0.82)';
+    ctx.fillRect(x + 1, y + 1, box, box);
+    ctx.fillStyle = (ch === 'Q' || ch === 'Z' || ch === 'A' || ch === 'S') ? '#ff7b7b'
+      : (ch === 'T' || ch === 'X' || ch === 'N' || ch === 'G' || ch === 'Y') ? '#ffd166'
+      : '#c7f9ff';
+    ctx.font = `bold ${Math.max(8, Math.floor(box - 2))}px monospace`;
+    ctx.fillText(ch, x + 3, y + box - 2);
+  }
+}
+
+function renderMinimap(g) {
+  const mw = miniCanvas.width / dpr;
+  const mh = miniCanvas.height / dpr;
+  mctx.save();
+  mctx.scale(dpr, dpr);
+  mctx.fillStyle = '#101723';
+  mctx.fillRect(0, 0, mw, mh);
+
+  const cols = g[0].length;
+  const cw = mw / cols;
+  const rh = mh / 12;
+
+  for (let r = 0; r < 12; r++) {
+    for (let c = 0; c < cols; c++) {
+      const ch = g[r][c];
+      if (ch === '.') continue;
+      if (ch === '#' || ch === 'C') mctx.fillStyle = ch === 'C' ? '#70d6ff' : '#4a607a';
+      else if (ch === 'P') mctx.fillStyle = '#ff922b';
+      else if (ch === 'E') mctx.fillStyle = '#f5b942';
+      else if (ch === 'S' || ch === 'A' || ch === 'Z' || ch === 'Q' || ch === 'W' || ch === 'V') mctx.fillStyle = '#ff595e';
+      else if (ch === 'T' || ch === 'X' || ch === 'G' || ch === 'N' || ch === 'Y') mctx.fillStyle = '#c77dff';
+      else mctx.fillStyle = '#8ac926';
+      mctx.fillRect(c * cw, r * rh, Math.max(1.2, cw), Math.max(1.2, rh));
+    }
+  }
+
+  // Viewport frame
+  const mapW = cols * tileSize;
+  const vx = Math.max(0, (camX / mapW) * mw);
+  const vw = Math.min(mw, (viewW / mapW) * mw);
+  mctx.strokeStyle = '#f5b942';
+  mctx.lineWidth = 1.6;
+  mctx.strokeRect(vx + 0.5, 0.5, Math.max(6, vw - 1), mh - 1);
+  mctx.restore();
+}
+
+function render() {
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = '#101723';
+  ctx.fillRect(0, 0, viewW, viewH);
+
+  const g = getGrid();
+  const cols = g[0].length;
+  const s = tileSize;
+
+  ctx.save();
+  ctx.translate(-Math.round(camX), -Math.round(camY));
+  ctx.imageSmoothingEnabled = false;
+
+  ctx.fillStyle = '#1a273b';
+  ctx.fillRect(0, 0, cols * s, 12 * s);
+
+  const c0 = Math.max(0, Math.floor(camX / s) - 2);
+  const c1 = Math.min(cols - 1, Math.ceil((camX + viewW) / s) + 2);
+
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
+  ctx.lineWidth = 1;
+  for (let c = c0; c <= c1 + 1; c++) {
+    ctx.beginPath(); ctx.moveTo(c * s, 0); ctx.lineTo(c * s, 12 * s); ctx.stroke();
+  }
+  for (let r = 0; r <= 12; r++) {
+    ctx.beginPath(); ctx.moveTo(c0 * s, r * s); ctx.lineTo((c1 + 1) * s, r * s); ctx.stroke();
+  }
+
+  for (let r = 0; r < 12; r++) {
+    for (let c = c0; c <= c1; c++) {
+      const ch = g[r][c];
+      if (ch !== '.') drawTile(ch, c * s, r * s, s, c, r, g);
+    }
+  }
+
+  ctx.fillStyle = 'rgba(200, 220, 255, 0.45)';
+  ctx.font = 'bold 9px monospace';
+  for (let c = c0; c <= c1; c++) {
+    if (c % 5 === 0) ctx.fillText(String(c), c * s + 3, 10);
+  }
+
+  ctx.restore();
+  ctx.restore();
+
+  renderMinimap(g);
+  requestAnimationFrame(render);
+}
+
+rebuildMapSelect();
+resize();
+fitHeight();
+syncFsUI();
+updateBadge();
+requestAnimationFrame(render);
+</script>
+</body>
+</html>

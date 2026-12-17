@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<title>Лесная Доставка — Экспресс-платформер</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<link rel="stylesheet" href="./css/style.css?v=9.4" />
+</head>
+<body>
+
+<canvas id="gameCanvas"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hud hidden">
+  <div class="hud-group">
+    <button id="btnPause" class="hud-btn" title="Пауза (Esc / P)">⏸ Пауза</button>
+    <span id="hudModeLabel">🌲 Спидран 1</span>
+    <span id="hudDash" class="hud-pill">💨 Рывок</span>
+    <span id="hudPkg" class="hud-pill cd">📦 Забрать</span>
+    <button id="btnNoclip" class="hud-btn hidden" title="No-Clip">👻</button>
+  </div>
+  <div class="hud-group">
+    <span id="hudPrimary" class="hud-stat">Время <b>0.00с</b></span>
+    <span id="hudSecondary" class="hud-stat">Рекорд <b>—</b></span>
+    <span id="hudFood" class="hud-stat">🍔 <b>0</b></span>
+    <span id="hudDeaths" class="hud-stat">💀 <b>0</b></span>
+    <button id="btnFsHud" class="hud-btn" title="На весь экран (F)">⛶</button>
+    <button id="btnRestart" class="hud-btn" title="Рестарт (R)">↻</button>
+  </div>
+</div>
+
+<!-- Touch Controls (автоматически скрываются в ПК-режиме) -->
+<div id="controls" class="controls hidden">
+  <div id="dpad" class="ctrl-pair">
+    <div id="tLeft" class="touch-btn">◀</div>
+    <div id="tRight" class="touch-btn">▶</div>
+  </div>
+  <div class="ctrl-pair">
+    <div id="tDash" class="touch-btn dash-btn">💨<span>РЫВОК</span></div>
+    <div id="tJump" class="touch-btn jump-btn">🍃<span>ПРЫЖОК</span></div>
+  </div>
+</div>
+
+<!-- Main Menu -->
+<div id="menuOverlay" class="overlay">
+  <div class="panel">
+    <div class="panel-header">
+      <div class="title-wrap">
+        <h1 id="menuTitle">🦊 ЛЕСНАЯ ДОСТАВКА</h1>
+        <p id="menuSubtitle">Осенняя экспресс-доставка • by ultimaeblan</p>
+      </div>
+      <div class="header-actions">
+        <span class="badge">🍔 <span id="menuOrders">0</span></span>
+        <span class="badge" title="Всего смертей">💀 <span id="menuDeaths">0</span></span>
+        <button id="btnSound" class="toggle-btn">🔊 Звук</button>
+        <button id="btnHaptic" class="toggle-btn">📳 Вибро</button>
+        <button id="btnSeason" class="toggle-btn" title="Сезон: Зима / Осень">❄️ Зима</button>
+        <button id="btnDiffMode" class="toggle-btn" title="Баланс сложности: Телефон / ПК">📱 Моб.</button>
+        <button id="btnFsMenu" class="toggle-btn">⛶ Экран</button>
+      </div>
+    </div>
+
+    <!-- Main View -->
+    <div id="viewMain">
+      <div class="menu-grid">
+        <button id="goSpeedrun" class="big-btn primary">
+          <span class="bt">⏱️ СПИДРАН</span>
+          <span class="bs">15 лесных трасс на время до 0.01с</span>
+        </button>
+        <button id="goInfinite" class="big-btn warm">
+          <span class="bt">🌲 БЕСКОНЕЧНЫЙ ЛЕС</span>
+          <span class="bs" id="infBestSub">Рекорд: 0 м • 0 комнат</span>
+        </button>
+        <button id="goSkins" class="big-btn">
+          <span class="bt">🎨 СКИНЫ ЛИСА</span>
+          <span class="bs" id="skinCurrentSub">Осенний лис</span>
+        </button>
+        <button id="goHelp" class="big-btn">
+          <span class="bt">📖 УПРАВЛЕНИЕ</span>
+          <span class="bs">Стрелки/WASD, Пробел, Shift — рывок</span>
+        </button>
+        <button id="goAchievements" class="big-btn full-span">
+          <span class="bt">🏆 АЧИВКИ</span>
+          <span class="bs" id="achSummarySub">Открыто: 0 / 12</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Speedrun Levels -->
+    <div id="viewLevels" class="hidden">
+      <div id="medalBar" class="medal-bar"></div>
+      <div id="levelList" class="level-list"></div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Skins -->
+    <div id="viewSkins" class="hidden">
+      <div id="skinList" class="skin-list"></div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Achievements -->
+    <div id="viewAchievements" class="hidden">
+      <div id="achBar" class="medal-bar"></div>
+      <div id="achList" class="ach-list"></div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Help -->
+    <div id="viewHelp" class="hidden">
+      <div id="helpContent" style="font-size:13px; line-height:1.55; color:#e7d4bf; margin-bottom:12px;"></div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+
+    <!-- Audio Settings -->
+    <div id="viewAudio" class="hidden">
+      <div class="audio-list">
+        <div class="audio-row">
+          <div class="audio-row-head">
+            <button id="btnMusicToggle" class="audio-toggle">🎵 Музыка</button>
+          </div>
+          <div class="audio-slider-wrap">
+            <input id="rngMusic" class="audio-slider" type="range" min="0" max="100" step="1" value="89" />
+            <span id="lblMusicPct" class="audio-pct">89%</span>
+          </div>
+        </div>
+        <div class="audio-row">
+          <div class="audio-row-head">
+            <button id="btnSfxToggle" class="audio-toggle">🔊 Эффекты</button>
+          </div>
+          <div class="audio-slider-wrap">
+            <input id="rngSfx" class="audio-slider" type="range" min="0" max="100" step="1" value="85" />
+            <span id="lblSfxPct" class="audio-pct">85%</span>
+          </div>
+        </div>
+        <div class="audio-row track-row">
+          <button id="btnTrackPrev" class="audio-nav" title="Предыдущий трек">◀</button>
+          <div class="track-info">
+            <small id="lblTrackCounter">Трек 1 / 1</small>
+            <strong id="lblTrackName">Midnight Console Ritual</strong>
+          </div>
+          <button id="btnTrackNext" class="audio-nav" title="Следующий трек">▶</button>
+        </div>
+      </div>
+      <div class="footer-row">
+        <button class="back-btn" data-back>← Назад в меню</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Pause Overlay -->
+<div id="pauseOverlay" class="overlay hidden">
+  <div class="panel pause-box">
+    <h2>⏸ ПАУЗА</h2>
+    <div id="pauseSubtitle" class="pause-sub">Трасса • 💀 0</div>
+    <div class="menu-grid">
+      <button id="btnPauseResume" class="big-btn primary">
+        <span class="bt">▶ ПРОДОЛЖИТЬ</span>
+        <span class="bs">Вернуться на трассу (Esc)</span>
+      </button>
+      <button id="btnPauseRestart" class="big-btn warm">
+        <span class="bt">↻ ЗАНОВО</span>
+        <span class="bs">Сбросить таймер и смерти</span>
+      </button>
+      <button id="btnPauseSound" class="big-btn">
+        <span class="bt" id="pauseSoundTitle">🔊 ЗВУК: ВКЛ</span>
+        <span class="bs">Музыка и эффекты</span>
+      </button>
+      <button id="btnPauseHaptic" class="big-btn">
+        <span class="bt" id="pauseHapticTitle">📳 ВИБРО: ВКЛ</span>
+        <span class="bs">Тактильный отклик</span>
+      </button>
+    </div>
+    <div class="footer-row" style="margin-top:12px;">
+      <button id="btnPauseMenu" class="back-btn">🏠 В главное меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- Level Complete Overlay -->
+<div id="winOverlay" class="overlay hidden">
+  <div class="panel win-box">
+    <h2>📦 ЗАКАЗ ДОСТАВЛЕН!</h2>
+    <div id="winSubtitle" style="font-size:13px; color:#d8bfa5;">Уровень пройден</div>
+    <div id="winMedal" class="win-medal">🥇 Золото</div>
+    <div id="winNextMedal" style="font-size:11.5px; color:#cfb399; margin-bottom:4px;"></div>
+    <div class="win-stats">
+      <div class="win-stat"><small>Время</small><strong id="winTime">0.00с</strong></div>
+      <div class="win-stat"><small>Лучшее</small><strong id="winBest">0.00с</strong></div>
+      <div class="win-stat"><small>Собрано</small><strong id="winFood">0</strong></div>
+      <div class="win-stat"><small>Смерти</small><strong id="winDeaths">0</strong></div>
+    </div>
+    <div class="menu-grid">
+      <button id="btnWinNext" class="big-btn primary"><span class="bt">▶ ДАЛЬШЕ</span><span class="bs">Следующая трасса</span></button>
+      <button id="btnWinRetry" class="big-btn warm"><span class="bt">↻ УЛУЧШИТЬ</span><span class="bs">Перепройти на время</span></button>
+    </div>
+    <div class="footer-row" style="margin-top:10px;">
+      <button id="btnWinMenu" class="back-btn">🏠 В главное меню</button>
+    </div>
+  </div>
+</div>
+
+<div id="devToast" class="hidden"></div>
+<div id="achToast" class="hidden"></div>
+
+<!-- Landscape Lock -->
+<div id="rotateLock">
+  <div class="rotate-icon">📱</div>
+  <h2>Поверните экран горизонтально</h2>
+  <p>В «Лесной Доставке» удобнее бежать и прыгать в широком горизонтальном режиме. Игра автоматически продолжится после поворота.</p>
+</div>
+
+<script type="module" src="./js/main.js?v=9.4"></script>
+</body>
+</html>
