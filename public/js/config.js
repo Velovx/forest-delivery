@@ -14,7 +14,8 @@ export const MAX_FRAME_DT = 0.05;
 export const ALLOWED_HOSTS = [
   'dmVsb3YuY3RybGZyZWUuaG9zdA==',
   'bG9jYWxob3N0',
-  'MTI3LjAuMC4x'
+  'MTI3LjAuMC4x',
+  'dmVsb3Z4LmdpdGh1Yi5pbw=='
 ].map(s => atob(s));
 
 export function assetUrl(url) {
