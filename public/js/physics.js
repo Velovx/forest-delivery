@@ -9,7 +9,7 @@ import {
 import { playSfx, haptic } from './audio.js';
 import {
   viewport, keys, resetKeys, state, player,
-  resetPlayer, resetDeliveryRating, addParticles, addFloatingText, appendChunk, pruneBehindCamera
+  resetPlayer, addParticles, addFloatingText, appendChunk, pruneBehindCamera
 } from './state.js';
 
 function isSolidTile(gx, gy) {
@@ -111,6 +111,11 @@ export function killPlayer(reason = 'hazard', hooks = null) {
   if (!state.usedNoclip) {
     save.totalDeaths = (save.totalDeaths || 0) + 1;
     persist();
+  }
+  if (reason === 'fall' && state.deliveryStars > 1) {
+    state.deliveryStars = Math.max(1, state.deliveryStars - 1);
+    state.starHitFlash = 0.45;
+    if (hooks && hooks.onStarLoss) hooks.onStarLoss(state.deliveryStars, 'fall');
   }
   playSfx('die');
   haptic('error');
@@ -256,7 +261,8 @@ function stepInner(dt, hooks) {
         if (state.pickup) { state.pickup.collected = false; state.hasPackage = false; }
         state.runTime = 0;
         state.floatingTexts = [];
-        resetDeliveryRating();
+        state.starDamageCd = 0;
+        state.starHitFlash = 0;
         resetPlayer();
       }
     }
