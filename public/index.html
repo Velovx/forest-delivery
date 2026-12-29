@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
 <title>Лесная Доставка — Экспресс-платформер</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="./css/style.css?v=9.4" />
+<link rel="stylesheet" href="./css/style.css?v=9.5" />
 </head>
 <body>
 
@@ -13,18 +13,22 @@
 
 <!-- HUD -->
 <div id="hud" class="hud hidden">
-  <div class="hud-group">
-    <button id="btnPause" class="hud-btn" title="Пауза (Esc / P)">⏸ Пауза</button>
+  <div class="hud-group hud-left">
+    <button id="btnPause" class="hud-btn" title="Пауза (Esc / P)">⏸ <span class="hud-btn-lbl">Пауза</span></button>
     <span id="hudModeLabel">🌲 Спидран 1</span>
-    <span id="hudDash" class="hud-pill">💨 Рывок</span>
+    <span id="hudDash" class="hud-pill">💨 <span class="hud-pill-lbl">Рывок</span></span>
     <span id="hudPkg" class="hud-pill cd">📦 Забрать</span>
     <button id="btnNoclip" class="hud-btn hidden" title="No-Clip">👻</button>
   </div>
-  <div class="hud-group">
+  <div class="hud-group hud-right">
+    <span id="hudStars" class="hud-stars" title="Рейтинг аккуратности доставки">
+      <span class="stars-full">★★★★★</span>
+      <span class="stars-short">★<b>5</b></span>
+    </span>
     <span id="hudPrimary" class="hud-stat">Время <b>0.00с</b></span>
-    <span id="hudSecondary" class="hud-stat">Рекорд <b>—</b></span>
+    <span id="hudSecondary" class="hud-stat hud-sec">Рекорд <b>—</b></span>
     <span id="hudFood" class="hud-stat">🍔 <b>0</b></span>
-    <span id="hudDeaths" class="hud-stat">💀 <b>0</b></span>
+    <span id="hudDeaths" class="hud-stat hud-dth">💀 <b>0</b></span>
     <button id="btnFsHud" class="hud-btn" title="На весь экран (F)">⛶</button>
     <button id="btnRestart" class="hud-btn" title="Рестарт (R)">↻</button>
   </div>
@@ -194,6 +198,8 @@
     <div id="winSubtitle" style="font-size:13px; color:#d8bfa5;">Уровень пройден</div>
     <div id="winMedal" class="win-medal">🥇 Золото</div>
     <div id="winNextMedal" style="font-size:11.5px; color:#cfb399; margin-bottom:4px;"></div>
+    <div id="winStars" class="win-stars">★★★★★</div>
+    <div id="winStarBonus" class="win-star-bonus hidden"></div>
     <div class="win-stats">
       <div class="win-stat"><small>Время</small><strong id="winTime">0.00с</strong></div>
       <div class="win-stat"><small>Лучшее</small><strong id="winBest">0.00с</strong></div>
@@ -203,9 +209,45 @@
     <div class="menu-grid">
       <button id="btnWinNext" class="big-btn primary"><span class="bt">▶ ДАЛЬШЕ</span><span class="bs">Следующая трасса</span></button>
       <button id="btnWinRetry" class="big-btn warm"><span class="bt">↻ УЛУЧШИТЬ</span><span class="bs">Перепройти на время</span></button>
+      <button id="btnWinReceipt" class="big-btn receipt-btn full-span"><span class="bt">🧾 Чек смены</span><span class="bs">Поделиться или скачать PNG</span></button>
     </div>
     <div class="footer-row" style="margin-top:10px;">
       <button id="btnWinMenu" class="back-btn">🏠 В главное меню</button>
+    </div>
+  </div>
+</div>
+
+<!-- Infinite Shift End Overlay -->
+<div id="infEndOverlay" class="overlay hidden">
+  <div class="panel win-box inf-end-box">
+    <h2 id="infEndTitle">📦 СМЕНА ОКОНЧЕНА</h2>
+    <div id="infEndSubtitle" style="font-size:13px; color:#d8bfa5;">Бесконечный лес</div>
+    <div id="infEndStars" class="win-stars">★★★★★</div>
+    <div id="infEndStarBonus" class="win-star-bonus hidden"></div>
+    <div class="win-stats">
+      <div class="win-stat"><small>Дистанция</small><strong id="infEndDist">0 м</strong></div>
+      <div class="win-stat"><small>Комнаты</small><strong id="infEndRooms">0</strong></div>
+      <div class="win-stat"><small>Рекорд</small><strong id="infEndBest">0 м</strong></div>
+      <div class="win-stat"><small>Собрано</small><strong id="infEndFood">🍔 0</strong></div>
+    </div>
+    <div class="menu-grid">
+      <button id="btnInfReceipt" class="big-btn receipt-btn full-span"><span class="bt">🧾 Чек смены</span><span class="bs">Поделиться или скачать PNG</span></button>
+      <button id="btnInfRetry" class="big-btn warm"><span class="bt">↻ Заново</span><span class="bs">Новая смена в лесу</span></button>
+      <button id="btnInfMenu" class="big-btn"><span class="bt">🏠 Меню</span><span class="bs">В главное меню</span></button>
+    </div>
+  </div>
+</div>
+
+<!-- Receipt Preview Overlay (fallback when sharing isn't available or cancelled) -->
+<div id="receiptOverlay" class="overlay hidden">
+  <div class="panel receipt-box">
+    <h3>🧾 Чек смены</h3>
+    <div class="receipt-img-wrap">
+      <img id="receiptPreviewImg" alt="Чек смены" />
+    </div>
+    <div class="footer-row">
+      <button id="btnReceiptDownload" class="big-btn primary receipt-action"><span class="bt">💾 Скачать PNG</span></button>
+      <button id="btnReceiptClose" class="back-btn">Закрыть</button>
     </div>
   </div>
 </div>
@@ -220,6 +262,6 @@
   <p>В «Лесной Доставке» удобнее бежать и прыгать в широком горизонтальном режиме. Игра автоматически продолжится после поворота.</p>
 </div>
 
-<script type="module" src="./js/main.js?v=9.4"></script>
+<script type="module" src="./js/main.js?v=9.5"></script>
 </body>
 </html>

@@ -1,13 +1,14 @@
-// Точка входа: игровой цикл (120 Гц fixed timestep), интерфейс, ввод и Fullscreen
+// Точка входа: игровой цикл (120 Гц fixed timestep), интерфейс, рейтинг 5★, чек смены, ввод и Fullscreen
 import {
-  ALLOWED_HOSTS, FIXED_DT, MAX_FRAME_DT, SKINS, BGM_TRACKS, ACHIEVEMENTS
+  ALLOWED_HOSTS, FIXED_DT, MAX_FRAME_DT, DELIVERY_RATING, SKINS, BGM_TRACKS, ACHIEVEMENTS
 } from './config.js';
 import { TEXTS } from './texts.js';
 import { SPEEDRUN_LEVELS, INFINITE_ROOMS } from './levels.js';
 import {
   save, persist, getSkin, isMobileMode, isWinterMode, getCameraZoom,
   getLevelMedals, getMedalForTime,
-  getBestTime, setBestTime, getBestDist, getBestRooms,
+  getBestTime, setBestTime, setBestStars, recordPerfectDelivery,
+  getBestDist, getBestRooms,
   unlockAchievement
 } from './storage.js';
 import {
@@ -16,10 +17,11 @@ import {
 import { loadAllAssets } from './assets.js';
 import {
   viewport, keys, resetKeys, state, player,
-  resetPlayer, clearWorld, appendChunk
+  resetPlayer, resetDeliveryRating, clearWorld, appendChunk
 } from './state.js';
 import { stepPhysics } from './physics.js';
 import { renderFrame, renderSkinPreviews } from './render.js';
+import { pickReview, downloadReceiptBlob, shareOrDownloadReceipt } from './receipt.js';
 
 // --- Domain Lock & Basic Anti-Copy Deterrence ---
 const host = (window.location.hostname || '').toLowerCase();
@@ -72,11 +74,18 @@ const controls = document.getElementById('controls');
 const menuOverlay = document.getElementById('menuOverlay');
 const pauseOverlay = document.getElementById('pauseOverlay');
 const winOverlay = document.getElementById('winOverlay');
+const infEndOverlay = document.getElementById('infEndOverlay');
+const receiptOverlay = document.getElementById('receiptOverlay');
+const receiptPreviewImg = document.getElementById('receiptPreviewImg');
 const devToast = document.getElementById('devToast');
 const achToast = document.getElementById('achToast');
 const btnNoclip = document.getElementById('btnNoclip');
 const tDashEl = document.getElementById('tDash');
 const tJumpEl = document.getElementById('tJump');
+
+let lastReceiptData = null;
+let pendingReceiptDownload = null;
+let receiptBusy = false;
 
 let toastTimer = null;
 function showToast(msg) {
@@ -111,6 +120,15 @@ function tryUnlock(id) {
   pumpAchToast();
 }
 
+function renderStarsHtml(count, max = DELIVERY_RATING.maxStars) {
+  const n = Math.max(0, Math.min(max, Number(count) || 0));
+  let out = '';
+  for (let i = 0; i < max; i++) {
+    out += i < n ? '<span class="s-on">★</span>' : '<span class="s-off">★</span>';
+  }
+  return out;
+}
+
 function syncControlsVisibility() {
   // На ПК-балансе и во время паузы тач-кнопки скрыты
   const showTouch = state.screen === 'playing' && !state.menuPaused && isMobileMode();
@@ -126,7 +144,7 @@ function syncPauseUI() {
   const sub = document.getElementById('pauseSubtitle');
   if (sub) {
     const label = state.mode === 'speedrun' ? SPEEDRUN_LEVELS[state.levelIndex].name : TEXTS.hud.infiniteLabel;
-    sub.textContent = `${label} • 💀 Смертей: ${state.runDeaths}`;
+    sub.textContent = `${label} • ★${state.deliveryStars} • 💀 Смертей: ${state.runDeaths}`;
   }
 }
 
@@ -150,6 +168,35 @@ function closePause() {
 function togglePause() {
   if (state.menuPaused) closePause();
   else openPause();
+}
+
+// --- Receipt Preview & Sharing ---
+function closeReceiptPreview() {
+  if (receiptOverlay) receiptOverlay.classList.add('hidden');
+}
+
+function showReceiptPreview(dataUrl, blob, filename) {
+  pendingReceiptDownload = blob ? { blob, filename } : null;
+  if (receiptPreviewImg && dataUrl) {
+    receiptPreviewImg.src = dataUrl;
+  }
+  if (receiptOverlay) receiptOverlay.classList.remove('hidden');
+}
+
+async function openReceipt() {
+  if (!lastReceiptData || receiptBusy) return;
+  receiptBusy = true;
+  haptic('light');
+  try {
+    await shareOrDownloadReceipt(lastReceiptData, {
+      onToast: showToast,
+      onPreview: showReceiptPreview
+    });
+  } catch (_) {
+    showToast(TEXTS.rating.receiptError);
+  } finally {
+    receiptBusy = false;
+  }
 }
 
 // --- Fullscreen ---
@@ -316,12 +363,30 @@ const hudEls = {
   dash: document.getElementById('hudDash'),
   pkg: document.getElementById('hudPkg'),
   mode: document.getElementById('hudModeLabel'),
+  stars: document.getElementById('hudStars'),
+  starsFull: document.querySelector('#hudStars .stars-full'),
+  starsShortVal: document.querySelector('#hudStars .stars-short b'),
   food: document.getElementById('hudFood'),
   deaths: document.getElementById('hudDeaths'),
   primary: document.getElementById('hudPrimary'),
   secondary: document.getElementById('hudSecondary')
 };
-const hudCache = { canDash: null, pkg: '', mode: '', primLabel: '', food: '', deaths: '', primary: '', secondary: '' };
+const hudCache = {
+  canDash: null, pkg: '', mode: '', stars: null,
+  primLabel: '', food: '', deaths: '', primary: '', secondary: ''
+};
+let starHitTimer = null;
+
+function triggerStarHitAnim() {
+  if (!hudEls.stars) return;
+  hudEls.stars.classList.remove('star-hit');
+  void hudEls.stars.offsetWidth;
+  hudEls.stars.classList.add('star-hit');
+  clearTimeout(starHitTimer);
+  starHitTimer = setTimeout(() => {
+    if (hudEls.stars) hudEls.stars.classList.remove('star-hit');
+  }, 460);
+}
 
 function updateHud() {
   if (hudCache.canDash !== player.canDash) {
@@ -334,6 +399,12 @@ function updateHud() {
     hudEls.pkg.classList.toggle('hidden', pkgKey === 'h');
     hudEls.pkg.classList.toggle('cd', pkgKey === '0');
     hudEls.pkg.textContent = pkgKey === '1' ? TEXTS.hud.pkgCarry : TEXTS.hud.pkgNeed;
+  }
+  if (hudCache.stars !== state.deliveryStars && hudEls.stars) {
+    hudCache.stars = state.deliveryStars;
+    if (hudEls.starsFull) hudEls.starsFull.innerHTML = renderStarsHtml(state.deliveryStars);
+    if (hudEls.starsShortVal) hudEls.starsShortVal.textContent = String(state.deliveryStars);
+    hudEls.stars.classList.toggle('stars-zero', state.deliveryStars <= 0);
   }
   const foodStr = String(state.runFood);
   if (hudCache.food !== foodStr) {
@@ -388,6 +459,8 @@ function showPlayUI() {
   menuOverlay.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
   winOverlay.classList.add('hidden');
+  if (infEndOverlay) infEndOverlay.classList.add('hidden');
+  closeReceiptPreview();
   hud.classList.remove('hidden');
   syncControlsVisibility();
   updateHud();
@@ -403,6 +476,8 @@ function startSpeedrun(idx) {
   state.runTime = 0;
   state.runFood = 0;
   state.runDeaths = 0;
+  state.lastDeathReason = 'hazard';
+  resetDeliveryRating();
   clearWorld();
   appendChunk(SPEEDRUN_LEVELS[idx].rows, false, SPEEDRUN_LEVELS[idx].signs || null);
   if (state.finish) {
@@ -426,6 +501,10 @@ function startInfinite() {
   state.runDeaths = 0;
   state.roomsPassed = 0;
   state.maxDist = 0;
+  state.lastDeathReason = 'hazard';
+  state.infBestDistPrev = getBestDist();
+  state.infBestRoomsPrev = getBestRooms();
+  resetDeliveryRating();
   clearWorld();
   appendChunk([
     '............',
@@ -463,6 +542,13 @@ function medalBadgeText(m) {
   return TEXTS.medals.none;
 }
 
+function medalPlainText(m) {
+  if (m === 'gold') return 'Золото';
+  if (m === 'silver') return 'Серебро';
+  if (m === 'bronze') return 'Бронза';
+  return 'Доставлено';
+}
+
 function finishLevel() {
   resetKeys();
   state.screen = 'win';
@@ -473,6 +559,18 @@ function finishLevel() {
   if (isNew) {
     setBestTime(lvl.id, state.runTime);
   }
+
+  let bonusFood = 0;
+  if (!state.usedNoclip) {
+    setBestStars(lvl.id, state.deliveryStars);
+    if (state.deliveryStars >= DELIVERY_RATING.maxStars) {
+      bonusFood = DELIVERY_RATING.perfectBonusFood;
+      recordPerfectDelivery(bonusFood);
+      if ((save.totalFood || 0) >= 30) tryUnlock('rich_fox');
+    }
+  }
+  state.starBonusFood = bonusFood;
+
   const curMedal = state.usedNoclip ? 'none' : getMedalForTime(lvl, state.runTime);
   const medalEl = document.getElementById('winMedal');
   medalEl.className = 'win-medal ' + (curMedal || 'none');
@@ -492,15 +590,44 @@ function finishLevel() {
     nextHint.textContent = `До 🥉 бронзы: нужно быстрее на ${(state.runTime - medals.bronze).toFixed(2)}с (цель ≤ ${medals.bronze.toFixed(1)}с)`;
   }
 
+  const winStarsEl = document.getElementById('winStars');
+  if (winStarsEl) winStarsEl.innerHTML = renderStarsHtml(state.deliveryStars);
+  const winBonusEl = document.getElementById('winStarBonus');
+  if (winBonusEl) {
+    winBonusEl.classList.toggle('hidden', bonusFood <= 0);
+    if (bonusFood > 0) winBonusEl.textContent = TEXTS.rating.perfectBonusLabel(bonusFood);
+  }
+
   const modeBadge = isMobileMode() ? '📱' : '💻';
   const suffix = state.usedNoclip ? ' • 👻 Режим полёта' : (isNew ? ' • 🎉 Новый рекорд!' : '');
   const bestNow = getBestTime(lvl.id);
   document.getElementById('winSubtitle').textContent = `${modeBadge} ${lvl.name}${suffix}`;
   document.getElementById('winTime').textContent = state.runTime.toFixed(2) + 'с';
   document.getElementById('winBest').textContent = bestNow !== undefined ? bestNow.toFixed(2) + 'с' : '—';
-  document.getElementById('winFood').textContent = '🍔 ' + state.runFood;
+  document.getElementById('winFood').textContent = bonusFood > 0
+    ? `🍔 ${state.runFood} (+${bonusFood})`
+    : `🍔 ${state.runFood}`;
   const wdEl = document.getElementById('winDeaths');
   if (wdEl) wdEl.textContent = '💀 ' + state.runDeaths;
+
+  lastReceiptData = {
+    mode: 'speedrun',
+    levelName: lvl.name,
+    time: state.runTime,
+    bestTime: bestNow,
+    medalText: medalPlainText(curMedal),
+    isNewRecord: isNew,
+    deaths: state.runDeaths,
+    food: state.runFood,
+    bonusFood,
+    stars: state.deliveryStars,
+    review: pickReview(state.deliveryStars),
+    skinId: getSkin().id,
+    usedNoclip: state.usedNoclip,
+    isMobile: isMobileMode(),
+    timestamp: Date.now()
+  };
+
   if (!state.usedNoclip) {
     tryUnlock('first_delivery');
     if (state.runDeaths === 0) tryUnlock('no_death_run');
@@ -514,6 +641,77 @@ function finishLevel() {
   const nextBtn = document.getElementById('btnWinNext');
   nextBtn.classList.toggle('hidden', state.levelIndex >= SPEEDRUN_LEVELS.length - 1);
   winOverlay.classList.remove('hidden');
+}
+
+function endInfiniteRun(reason = 'hazard') {
+  resetKeys();
+  state.screen = 'inf_end';
+  controls.classList.add('hidden');
+  closeReceiptPreview();
+
+  const isCrushed = reason === 'crushed';
+  const isNewDist = !state.usedNoclip && state.maxDist > state.infBestDistPrev;
+  const bestDistNow = getBestDist();
+
+  let bonusFood = 0;
+  if (
+    !state.usedNoclip &&
+    !isCrushed &&
+    state.deliveryStars >= DELIVERY_RATING.maxStars &&
+    state.roomsPassed >= DELIVERY_RATING.minInfiniteRoomsForBonus
+  ) {
+    bonusFood = DELIVERY_RATING.perfectBonusFood;
+    recordPerfectDelivery(bonusFood);
+    if ((save.totalFood || 0) >= 30) tryUnlock('rich_fox');
+  }
+  state.starBonusFood = bonusFood;
+
+  const titleEl = document.getElementById('infEndTitle');
+  if (titleEl) {
+    titleEl.textContent = isCrushed ? TEXTS.rating.shiftCrushedTitle : TEXTS.rating.shiftEndTitle;
+  }
+  const modeBadge = isMobileMode() ? '📱' : '💻';
+  const suffix = state.usedNoclip
+    ? ' • 👻 Режим полёта'
+    : (isNewDist ? ' • 🎉 Новый рекорд!' : '');
+  const reasonTag = isCrushed ? ` • ${TEXTS.rating.crushedFail}` : '';
+  const subEl = document.getElementById('infEndSubtitle');
+  if (subEl) subEl.textContent = `${modeBadge} Бесконечный лес${reasonTag}${suffix}`;
+
+  const starsEl = document.getElementById('infEndStars');
+  if (starsEl) starsEl.innerHTML = renderStarsHtml(state.deliveryStars);
+  const bonusEl = document.getElementById('infEndStarBonus');
+  if (bonusEl) {
+    bonusEl.classList.toggle('hidden', bonusFood <= 0);
+    if (bonusFood > 0) bonusEl.textContent = TEXTS.rating.perfectBonusLabel(bonusFood);
+  }
+
+  document.getElementById('infEndDist').textContent = `${state.maxDist} м`;
+  document.getElementById('infEndRooms').textContent = String(state.roomsPassed);
+  document.getElementById('infEndBest').textContent = `${bestDistNow} м`;
+  document.getElementById('infEndFood').textContent = bonusFood > 0
+    ? `🍔 ${state.runFood} (+${bonusFood})`
+    : `🍔 ${state.runFood}`;
+
+  lastReceiptData = {
+    mode: 'infinite',
+    dist: state.maxDist,
+    rooms: state.roomsPassed,
+    bestDist: bestDistNow,
+    time: state.runTime,
+    isNewRecord: isNewDist,
+    deathReason: reason,
+    food: state.runFood,
+    bonusFood,
+    stars: state.deliveryStars,
+    review: pickReview(state.deliveryStars),
+    skinId: getSkin().id,
+    usedNoclip: state.usedNoclip,
+    isMobile: isMobileMode(),
+    timestamp: Date.now()
+  };
+
+  if (infEndOverlay) infEndOverlay.classList.remove('hidden');
 }
 
 // --- Menus ---
@@ -608,7 +806,7 @@ function renderAchievements() {
     list.appendChild(card);
   });
   if (bar) {
-    bar.innerHTML = `<span>🏆 Достижения: ${unlockedSet.size} / ${ACHIEVEMENTS.length}</span><span>💀 Всего смертей: ${save.totalDeaths || 0}</span>`;
+    bar.innerHTML = `<span>🏆 Достижения: ${unlockedSet.size} / ${ACHIEVEMENTS.length}</span><span>★5 доставок: ${save.perfectDeliveries || 0} • 💀 ${save.totalDeaths || 0}</span>`;
   }
 }
 
@@ -631,6 +829,8 @@ function showMenu(sub = 'main') {
   controls.classList.add('hidden');
   pauseOverlay.classList.add('hidden');
   winOverlay.classList.add('hidden');
+  if (infEndOverlay) infEndOverlay.classList.add('hidden');
+  closeReceiptPreview();
   menuOverlay.classList.remove('hidden');
 
   syncMenuStats();
@@ -679,6 +879,34 @@ document.getElementById('btnRestart').onclick = () => restartRun();
 document.getElementById('btnWinMenu').onclick = () => showMenu('main');
 document.getElementById('btnWinRetry').onclick = () => startSpeedrun(state.levelIndex);
 document.getElementById('btnWinNext').onclick = () => startSpeedrun(Math.min(SPEEDRUN_LEVELS.length - 1, state.levelIndex + 1));
+
+const btnWinReceipt = document.getElementById('btnWinReceipt');
+if (btnWinReceipt) btnWinReceipt.onclick = openReceipt;
+const btnInfReceipt = document.getElementById('btnInfReceipt');
+if (btnInfReceipt) btnInfReceipt.onclick = openReceipt;
+const btnInfRetry = document.getElementById('btnInfRetry');
+if (btnInfRetry) btnInfRetry.onclick = () => startInfinite();
+const btnInfMenu = document.getElementById('btnInfMenu');
+if (btnInfMenu) btnInfMenu.onclick = () => showMenu('main');
+const btnReceiptDownload = document.getElementById('btnReceiptDownload');
+if (btnReceiptDownload) {
+  btnReceiptDownload.onclick = () => {
+    if (pendingReceiptDownload && pendingReceiptDownload.blob) {
+      downloadReceiptBlob(pendingReceiptDownload.blob, pendingReceiptDownload.filename);
+      showToast(TEXTS.rating.receiptDownloaded);
+      haptic('light');
+    } else {
+      openReceipt();
+    }
+  };
+}
+const btnReceiptClose = document.getElementById('btnReceiptClose');
+if (btnReceiptClose) btnReceiptClose.onclick = closeReceiptPreview;
+if (receiptOverlay) {
+  receiptOverlay.addEventListener('click', (e) => {
+    if (e.target === receiptOverlay) closeReceiptPreview();
+  });
+}
 
 // --- Audio & Mode Toggles ---
 const btnSound = document.getElementById('btnSound');
@@ -803,6 +1031,10 @@ const GAME_KEY_CODES = new Set([
 
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;
+  if (e.code === 'Escape' && receiptOverlay && !receiptOverlay.classList.contains('hidden')) {
+    closeReceiptPreview();
+    return;
+  }
   if (GAME_KEY_CODES.has(e.code) && isMobileMode()) {
     e.preventDefault();
     resetKeys();
@@ -858,7 +1090,6 @@ function updateDpadFromX(clientX, isFreshTap = false) {
   keys.right = !goLeft;
   btnLeft.classList.toggle('active', goLeft);
   btnRight.classList.toggle('active', !goLeft);
-
 }
 
 function releaseDpad(e) {
@@ -914,6 +1145,11 @@ const physicsHooks = {
   onWin: finishLevel,
   onNoclipSync: syncNoclipUI,
   onRestartInfinite: startInfinite,
+  onInfiniteEnd: endInfiniteRun,
+  onStarLoss: () => {
+    triggerStarHitAnim();
+    updateHud();
+  },
   onDeath: (reason) => {
     tryUnlock('first_death');
     if (reason === 'poison') tryUnlock('poison_food');

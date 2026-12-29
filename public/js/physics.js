@@ -1,5 +1,5 @@
-// Физика (фиксированный шаг 120 Гц), коллизии, ловушки и доставка
-import { T, LOOK_AHEAD_PX } from './config.js';
+// Физика (фиксированный шаг 120 Гц), коллизии, ловушки, рейтинг доставки и финиш
+import { T, LOOK_AHEAD_PX, DELIVERY_RATING } from './config.js';
 import { TEXTS } from './texts.js';
 import { INFINITE_ROOMS } from './levels.js';
 import {
@@ -9,7 +9,7 @@ import {
 import { playSfx, haptic } from './audio.js';
 import {
   viewport, keys, resetKeys, state, player,
-  resetPlayer, addParticles, appendChunk, pruneBehindCamera
+  resetPlayer, resetDeliveryRating, addParticles, addFloatingText, appendChunk, pruneBehindCamera
 } from './state.js';
 
 function isSolidTile(gx, gy) {
@@ -73,9 +73,39 @@ function shatterBreakable(target, hooks) {
   if (hooks && hooks.onBreakWall) hooks.onBreakWall();
 }
 
+export function damageDeliveryStar(reason, hooks = null) {
+  if (state.noclip || player.deadTimer > 0 || state.delivering) return;
+  if (state.starDamageCd > 0 || state.deliveryStars <= 0) return;
+
+  state.deliveryStars = Math.max(0, state.deliveryStars - 1);
+  state.starDamageCd = DELIVERY_RATING.damageCooldown;
+  state.starHitFlash = 0.45;
+  state.shake = Math.max(state.shake, DELIVERY_RATING.shakeDuration);
+  playSfx('starLoss');
+  haptic('warning');
+
+  const cx = player.x + player.w / 2;
+  const cy = state.gravDir === -1 ? player.y + player.h + 10 : player.y - 6;
+  addParticles(cx, player.y + player.h / 2, 10, ['#ffcf70', '#ff6b35', '#fff3b0', '#e07a38'], 125);
+  const label = reason === 'dash_wall' ? TEXTS.rating.hitWall : TEXTS.rating.hitFall;
+  addFloatingText(cx, cy, label, '#ffd166');
+
+  if (hooks && hooks.onStarLoss) hooks.onStarLoss(state.deliveryStars, reason);
+
+  if (state.deliveryStars <= 0) {
+    if (state.mode === 'infinite' && DELIVERY_RATING.failOnZeroStarsInfinite) {
+      killPlayer('crushed', hooks);
+    } else if (state.mode === 'speedrun' && DELIVERY_RATING.failOnZeroStarsSpeedrun) {
+      if (hooks && hooks.onToast) hooks.onToast(TEXTS.rating.crushedToast);
+      killPlayer('crushed', hooks);
+    }
+  }
+}
+
 export function killPlayer(reason = 'hazard', hooks = null) {
   if (state.noclip || player.deadTimer > 0) return;
   player.deadTimer = 0.28;
+  state.lastDeathReason = reason;
   state.shake = 0.22;
   state.runDeaths++;
   if (!state.usedNoclip) {
@@ -166,7 +196,18 @@ function stepInner(dt, hooks) {
     p.y += p.vy * dt;
   }
 
+  // Всплывающие подписи (−1★ и т.п.)
+  for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = state.floatingTexts[i];
+    ft.life -= dt;
+    if (ft.life <= 0) { state.floatingTexts.splice(i, 1); continue; }
+    ft.y += ft.vy * dt;
+    ft.vy *= Math.max(0, 1 - dt * 2.2);
+  }
+
   if (state.shake > 0) state.shake = Math.max(0, state.shake - dt);
+  if (state.starDamageCd > 0) state.starDamageCd = Math.max(0, state.starDamageCd - dt);
+  if (state.starHitFlash > 0) state.starHitFlash = Math.max(0, state.starHitFlash - dt);
 
   // Анимация сброса пакета на финише
   if (state.delivering) {
@@ -189,12 +230,13 @@ function stepInner(dt, hooks) {
     return;
   }
 
-  // Задержка респавна после смерти
+  // Задержка респавна / окончания смены после смерти
   if (player.deadTimer > 0) {
     player.deadTimer -= dt;
     if (player.deadTimer <= 0) {
       if (state.mode === 'infinite') {
-        hooks.onRestartInfinite();
+        if (hooks && hooks.onInfiniteEnd) hooks.onInfiniteEnd(state.lastDeathReason);
+        else hooks.onRestartInfinite();
       } else {
         for (const a of state.ambush) { a.pop = 0; a.triggered = false; }
         for (const l of state.logs) { l.state = 'solid'; l.timer = 0; }
@@ -213,6 +255,8 @@ function stepInner(dt, hooks) {
         if (state.finish) { state.finish.x = state.finish.homeX; state.finish.targetX = state.finish.homeX; state.finish.trolled = false; }
         if (state.pickup) { state.pickup.collected = false; state.hasPackage = false; }
         state.runTime = 0;
+        state.floatingTexts = [];
+        resetDeliveryRating();
         resetPlayer();
       }
     }
@@ -394,6 +438,7 @@ function stepInner(dt, hooks) {
   const wasGround = player.onGround;
   player.wallDir = 0;
   let landedThisFrame = false;
+  let maxImpactVy = 0;
 
   player.x += player.vx * dt;
   let solids = getSolidsNear(player.x, player.y, player.w, player.h);
@@ -412,6 +457,8 @@ function stepInner(dt, hooks) {
         haptic('medium');
         addParticles(s.x + s.w / 2, s.y + s.h / 2, 10, ['#ffcf70','#e69532','#6e4021'], 125);
       }
+      const preHitVx = Math.abs(player.vx);
+      const hitDashWall = player.dashTimer > 0 && preHitVx >= DELIVERY_RATING.dashWallMinVx && !s.breakable;
       if (player.vx > 0) {
         player.x = s.x - player.w;
         player.wallDir = 1;
@@ -421,6 +468,10 @@ function stepInner(dt, hooks) {
       }
       player.vx = 0;
       if (!player.onGround) player.canDash = true;
+      if (hitDashWall) {
+        damageDeliveryStar('dash_wall', hooks);
+        if (player.deadTimer > 0) return;
+      }
     }
   }
 
@@ -432,12 +483,14 @@ function stepInner(dt, hooks) {
     if (s.breakable && s.breakable.broken) continue;
     if (rectOverlap(player.x, player.y, player.w, player.h, s.x, s.y, s.w, s.h)) {
       const landing = (state.gravDir === 1 && player.vy > 0) || (state.gravDir === -1 && player.vy < 0);
+      const impactVy = Math.abs(player.vy);
       if (player.vy > 0) {
         player.y = s.y - player.h;
       } else if (player.vy < 0) {
         player.y = s.y + s.h;
       }
       if (landing) {
+        if (impactVy > maxImpactVy) maxImpactVy = impactVy;
         player.vy = 0;
         player.onGround = true;
         if (s.ice) player.onIce = true;
@@ -466,7 +519,16 @@ function stepInner(dt, hooks) {
       }
     }
   }
-  if (landedThisFrame && !wasGround) { player.squashX = 1.24; player.squashY = 0.78; }
+  if (landedThisFrame && !wasGround) {
+    player.squashX = 1.24; player.squashY = 0.78;
+    if (maxImpactVy >= DELIVERY_RATING.hardFallVy) {
+      const onMushroomNow = state.mushrooms.some(m => rectOverlap(player.x, player.y, player.w, player.h, m.x + 4, m.y + 10, m.w - 8, m.h - 10));
+      if (!onMushroomNow) {
+        damageDeliveryStar('hard_fall', hooks);
+        if (player.deadTimer > 0) return;
+      }
+    }
+  }
 
   // Проверка стены даже при vx === 0
   if (!player.onGround && player.wallDir === 0) {

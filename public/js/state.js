@@ -1,5 +1,5 @@
 // Состояние мира, игрока, частиц и генератор чанков
-import { T, LOOK_AHEAD_PX } from './config.js';
+import { T, LOOK_AHEAD_PX, DELIVERY_RATING } from './config.js';
 import { TEXTS } from './texts.js';
 
 export const viewport = {
@@ -27,7 +27,7 @@ export function resetKeys() {
 }
 
 export const state = {
-  screen: 'menu', // 'menu' | 'playing' | 'win'
+  screen: 'menu', // 'menu' | 'playing' | 'win' | 'inf_end'
   mode: 'speedrun', // 'speedrun' | 'infinite'
   levelIndex: 0,
   paused: false,
@@ -39,6 +39,13 @@ export const state = {
   runTime: 0,
   runFood: 0,
   runDeaths: 0,
+  deliveryStars: DELIVERY_RATING.maxStars,
+  starDamageCd: 0,
+  starHitFlash: 0,
+  starBonusFood: 0,
+  lastDeathReason: 'hazard',
+  infBestDistPrev: 0,
+  infBestRoomsPrev: 0,
   startX: 0,
   roomsPassed: 0,
   maxDist: 0,
@@ -80,6 +87,7 @@ export const state = {
   lookAhead: 0,
 
   particles: [],
+  floatingTexts: [],
   leaves: [],
   pollen: [],
   snowflakes: []
@@ -149,6 +157,13 @@ export function resetPlayer() {
   state.lookAhead = LOOK_AHEAD_PX;
 }
 
+export function resetDeliveryRating() {
+  state.deliveryStars = DELIVERY_RATING.maxStars;
+  state.starDamageCd = 0;
+  state.starHitFlash = 0;
+  state.starBonusFood = 0;
+}
+
 export function addParticles(x, y, count, colors, speed = 130) {
   for (let i = 0; i < count; i++) {
     const ang = Math.random() * Math.PI * 2;
@@ -163,6 +178,17 @@ export function addParticles(x, y, count, colors, speed = 130) {
       color: colors[(Math.random() * colors.length) | 0]
     });
   }
+}
+
+export function addFloatingText(x, y, text, color = '#ffd166') {
+  state.floatingTexts.push({
+    x, y,
+    vy: -42,
+    text,
+    color,
+    life: 0.95,
+    maxLife: 0.95
+  });
 }
 
 export function clearWorld() {
@@ -195,6 +221,7 @@ export function clearWorld() {
   state.hasPackage = false;
   state.delivering = null;
   state.particles = [];
+  state.floatingTexts = [];
 }
 
 export function appendChunk(rows, isStart = false, customSigns = null) {

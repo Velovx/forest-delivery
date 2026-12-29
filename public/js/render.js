@@ -1,4 +1,4 @@
-// Отрисовка фона, мира, ловушек, табличек и лиса
+// Отрисовка фона, мира, ловушек, табличек, всплывающего текста и лиса
 import { T, SPRITE_BOOST, SKINS } from './config.js';
 import { TEXTS } from './texts.js';
 import { getSkin, getCameraZoom, isWinterMode } from './storage.js';
@@ -838,6 +838,24 @@ function drawWorld(ctx) {
     ctx.fillRect(p.x - p.size/2, p.y - p.size/2, p.size, p.size);
   }
   ctx.globalAlpha = 1;
+
+  // 12. Всплывающий текст (−1★ при растряске заказа)
+  if (state.floatingTexts.length) {
+    ctx.textAlign = 'center';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 3;
+    for (const ft of state.floatingTexts) {
+      const a = Math.max(0, Math.min(1, ft.life / (ft.maxLife * 0.6)));
+      ctx.globalAlpha = a;
+      ctx.strokeStyle = '#24120a';
+      ctx.strokeText(ft.text, ft.x, ft.y);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'left';
+  }
   ctx.restore();
 }
 
@@ -845,7 +863,7 @@ export function renderFrame(ctx) {
   ctx.save();
   ctx.scale(viewport.dpr, viewport.dpr);
   drawBackground(ctx);
-  if (state.screen === 'playing' || state.screen === 'win') {
+  if (state.screen === 'playing' || state.screen === 'win' || state.screen === 'inf_end') {
     drawWorld(ctx);
   }
   drawSnowfall(ctx);

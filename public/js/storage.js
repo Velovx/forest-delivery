@@ -21,6 +21,11 @@ const defaultSave = {
   totalDeaths: 0,
   totalFood: 0,
   achievements: [],
+  // Статистика рейтинга 5★ (обратно совместимо со старыми сейвами)
+  perfectDeliveries: 0,
+  perfectBonusTotal: 0,
+  bestStarsPc: {},
+  bestStarsMobile: {},
   // Раздельные рекорды под каждую платформу
   bestTimesPc: {},
   bestTimesMobile: {},
@@ -38,6 +43,10 @@ try {
   if (raw) {
     const parsed = JSON.parse(raw);
     Object.assign(save, defaultSave, parsed);
+    if (!save.bestStarsPc || typeof save.bestStarsPc !== 'object') save.bestStarsPc = {};
+    if (!save.bestStarsMobile || typeof save.bestStarsMobile !== 'object') save.bestStarsMobile = {};
+    if (typeof save.perfectDeliveries !== 'number' || !Number.isFinite(save.perfectDeliveries)) save.perfectDeliveries = 0;
+    if (typeof save.perfectBonusTotal !== 'number' || !Number.isFinite(save.perfectBonusTotal)) save.perfectBonusTotal = 0;
     if (parsed.musicOn === undefined && parsed.sound === false) save.musicOn = false;
     if (parsed.sfxOn === undefined && parsed.sound === false) save.sfxOn = false;
     if (!parsed.volV55) {
@@ -126,6 +135,33 @@ export function getBestTime(lvlId) {
 
 export function setBestTime(lvlId, t) {
   getBestTimesMap()[lvlId] = t;
+  persist();
+}
+
+export function getBestStarsMap() {
+  return isMobileMode() ? save.bestStarsMobile : save.bestStarsPc;
+}
+
+export function getBestStars(lvlId) {
+  return getBestStarsMap()[lvlId];
+}
+
+export function setBestStars(lvlId, stars) {
+  const map = getBestStarsMap();
+  const prev = typeof map[lvlId] === 'number' ? map[lvlId] : -1;
+  if (stars > prev) {
+    map[lvlId] = stars;
+    persist();
+  }
+}
+
+export function recordPerfectDelivery(bonusFood = 0) {
+  save.perfectDeliveries = (save.perfectDeliveries || 0) + 1;
+  if (bonusFood > 0) {
+    save.perfectBonusTotal = (save.perfectBonusTotal || 0) + bonusFood;
+    save.orders = (save.orders || 0) + bonusFood;
+    save.totalFood = (save.totalFood || 0) + bonusFood;
+  }
   persist();
 }
 

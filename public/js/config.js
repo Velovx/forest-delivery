@@ -1,6 +1,6 @@
 // Основные настройки игры, баланс ПК/Телефон, скины и плейлист
 
-export const ASSET_V = '9.4';
+export const ASSET_V = '9.5';
 export const STORE_KEY = 'forest_delivery_v3';
 
 export const T = 36;
@@ -55,6 +55,21 @@ export const BALANCE_PC = {
   fallMaxV: 540,
   hazardPad: 0,
   medalMul: 1.0
+};
+
+// Настройки рейтинга доставки (5★) за аккуратность
+// Реальные скорости в physics.js: GRAV = 1280, JUMP_V = -445, гриб = -595, кап падения = 620,
+// макс. бег = 245 (лёд 295), воллджамп vx = 281.75 (лёд 339.25), рывок DASH_SPEED = 520.
+export const DELIVERY_RATING = {
+  maxStars: 5,
+  hardFallVy: 605,              // выше обычного прыжка (445) и прыжка с гриба (595); срабатывает на падении с 2+ тайлов прыжком / 4+ шагом (до капа 620)
+  dashWallMinVx: 420,           // выше бега (245/295) и воллджампа (282/339), ниже скорости рывка (520)
+  damageCooldown: 1.0,          // защитный кулдаун (сек) после потери звезды
+  shakeDuration: 0.16,          // короткая тряска экрана при растряске заказа (сек)
+  perfectBonusFood: 2,          // бонус еды (🍔) за 5★ без No-Clip
+  minInfiniteRoomsForBonus: 1,  // минимум пройденных комнат в бесконечном режиме для бонуса 5★
+  failOnZeroStarsInfinite: false,
+  failOnZeroStarsSpeedrun: false
 };
 
 export const SKINS = [

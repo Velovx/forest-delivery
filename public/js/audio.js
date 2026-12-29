@@ -14,7 +14,7 @@ export function haptic(type) {
         tg.HapticFeedback.impactOccurred(type);
       }
     } else if (navigator.vibrate) {
-      navigator.vibrate(type === 'error' ? [35, 30, 35] : type === 'medium' ? 22 : 10);
+      navigator.vibrate(type === 'error' ? [35, 30, 35] : type === 'warning' ? [20, 25, 20] : type === 'medium' ? 22 : 10);
     }
   } catch (_) {}
 }
@@ -258,6 +258,13 @@ export function playSfx(kind) {
       gain.gain.setValueAtTime(0.14 * vol, now);
       gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
       osc.start(now); osc.stop(now + 0.16);
+    } else if (kind === 'starLoss') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(290, now);
+      osc.frequency.exponentialRampToValueAtTime(118, now + 0.16);
+      gain.gain.setValueAtTime(0.13 * vol, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+      osc.start(now); osc.stop(now + 0.19);
     } else if (kind === 'drop') {
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(340, now);
